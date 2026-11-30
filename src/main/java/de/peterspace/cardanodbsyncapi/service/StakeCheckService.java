@@ -1,6 +1,7 @@
 package de.peterspace.cardanodbsyncapi.service;
 
 import de.peterspace.cardanodbsyncapi.dto.EpochBlocks;
+import de.peterspace.cardanodbsyncapi.dto.PoolBlock;
 import de.peterspace.cardanodbsyncapi.dto.PoolCheck;
 import de.peterspace.cardanodbsyncapi.dto.PoolEpoch;
 import de.peterspace.cardanodbsyncapi.dto.PoolEpochFacts;
@@ -358,6 +359,47 @@ public class StakeCheckService {
                     rs.getString("pool_hash"),
                     rs.getString("ticker")),
             slot);
+    return blocks.isEmpty() ? null : blocks.get(0);
+  }
+
+  /** The block a pool made last, null for a pool that is unknown or has never made one. */
+  public PoolBlock getPoolLatestBlock(String poolHash) {
+    List<PoolBlock> blocks =
+        jdbcTemplate.query(
+            """
+				select b.block_no, b.slot_no, b.epoch_no, extract(epoch from b.time)::bigint unix_time,
+					encode(b.hash, 'hex') hash, b.tx_count, b.size,
+					(select coalesce(sum(tx.fee), 0) from tx where tx.block_id = b.id) fees,
+					(select coalesce(sum(tx.out_sum), 0) from tx where tx.block_id = b.id) moved,
+					(select count(*) from block e where e.slot_leader_id = sl.id and e.epoch_no = b.epoch_no) epoch_blocks,
+					(select count(*) from block l join slot_leader sl2 on sl2.id = l.slot_leader_id
+						where sl2.pool_hash_id = ph.id) lifetime_blocks,
+					b.size::float / (select max_block_size from epoch_param where epoch_no = b.epoch_no) fill,
+					(select max(block_no) from block) - b.block_no confirmations
+				from pool_hash ph
+				join slot_leader sl on sl.pool_hash_id = ph.id
+				join block b on b.slot_leader_id = sl.id
+				where ph."view" = ?
+				order by b.block_no desc
+				limit 1
+				""",
+            (rs, rowNum) ->
+                new PoolBlock(
+                    poolHash,
+                    rs.getLong("block_no"),
+                    rs.getLong("slot_no"),
+                    rs.getInt("epoch_no"),
+                    rs.getLong("unix_time"),
+                    rs.getString("hash"),
+                    rs.getLong("tx_count"),
+                    rs.getLong("size"),
+                    rs.getObject("fill") == null ? null : rs.getDouble("fill"),
+                    rs.getLong("fees"),
+                    rs.getLong("moved"),
+                    rs.getInt("epoch_blocks"),
+                    rs.getLong("lifetime_blocks"),
+                    rs.getLong("confirmations")),
+            poolHash);
     return blocks.isEmpty() ? null : blocks.get(0);
   }
 

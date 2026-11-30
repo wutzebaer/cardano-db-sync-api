@@ -6,6 +6,7 @@ import de.peterspace.cardanodbsyncapi.dto.EpochStake;
 import de.peterspace.cardanodbsyncapi.dto.GovernanceOverview;
 import de.peterspace.cardanodbsyncapi.dto.LiquidityPool;
 import de.peterspace.cardanodbsyncapi.dto.OwnerInfo;
+import de.peterspace.cardanodbsyncapi.dto.PoolBlock;
 import de.peterspace.cardanodbsyncapi.dto.PoolCheck;
 import de.peterspace.cardanodbsyncapi.dto.PoolInfo;
 import de.peterspace.cardanodbsyncapi.dto.PoolEpoch;
@@ -188,6 +189,16 @@ public class RestHandler {
   @Cacheable("getBlockFrom")
   public SlotBlock getBlockFrom(@Parameter(example = "175000000") @PathVariable long slot) {
     return stakeCheckService.getBlockFrom(slot);
+  }
+
+  @Operation(
+      summary =
+          "The block a pool made last and what it carried. Empty for a pool that is unknown or has never made a block")
+  @GetMapping(value = "/pool/{poolHash}/latestBlock")
+  @Cacheable("getPoolLatestBlock")
+  public PoolBlock getPoolLatestBlock(
+      @Parameter(example = SAMPLE_POOL_ID) @PathVariable String poolHash) {
+    return stakeCheckService.getPoolLatestBlock(poolHash);
   }
 
   @Operation(
