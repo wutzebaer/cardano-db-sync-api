@@ -386,6 +386,26 @@ public class StakeCheckService {
         stakeAddress);
   }
 
+  /**
+   * Stake addresses of the owners of a pool, whose ADA are its pledge, by its latest registration.
+   * Empty for an unknown pool.
+   */
+  public List<String> getPoolOwners(String poolHash) {
+    return jdbcTemplate.queryForList(
+        """
+				select sa."view"
+				from pool_hash ph
+				join pool_update pu on pu.hash_id = ph.id
+				join pool_owner po on po.pool_update_id = pu.id
+				join stake_address sa on sa.id = po.addr_id
+				where ph."view" = ?
+					and pu.id = (select max(pu2.id) from pool_update pu2 where pu2.hash_id = ph.id)
+				order by sa."view"
+				""",
+        String.class,
+        poolHash);
+  }
+
   /** The block a pool made last, null for a pool that is unknown or has never made one. */
   public PoolBlock getPoolLatestBlock(String poolHash) {
     List<PoolBlock> blocks =

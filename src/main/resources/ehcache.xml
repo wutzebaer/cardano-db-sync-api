@@ -121,6 +121,14 @@
 		<jsr107:mbeans enable-statistics="true" />
 	</cache>
 
+	<cache alias="getPoolOwners">
+		<expiry>
+			<ttl unit="minutes">5</ttl>
+		</expiry>
+		<heap unit="entries">10000</heap>
+		<jsr107:mbeans enable-statistics="true" />
+	</cache>
+
 	<cache alias="getOwnedPools">
 		<expiry>
 			<ttl unit="minutes">5</ttl>
