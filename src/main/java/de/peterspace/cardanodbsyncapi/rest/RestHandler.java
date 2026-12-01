@@ -153,6 +153,16 @@ public class RestHandler {
     return stakeCheckService.getStakeCheck(stakeAddress);
   }
 
+  @Operation(
+      summary =
+          "Ids of the pools a stake address is an owner of, so that its ADA count as their pledge. Empty list for anybody else")
+  @GetMapping(value = "/{stakeAddress}/ownedPools")
+  @Cacheable("getOwnedPools")
+  public List<String> getOwnedPools(
+      @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String stakeAddress) {
+    return stakeCheckService.getOwnedPools(stakeAddress);
+  }
+
   @Operation(summary = "Fees, retirement, stake and saturation of a pool. Empty for an unknown pool")
   @GetMapping(value = "/pool/{poolHash}/check")
   @Cacheable("getPoolCheck")

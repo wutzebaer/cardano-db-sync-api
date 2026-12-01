@@ -362,6 +362,30 @@ public class StakeCheckService {
     return blocks.isEmpty() ? null : blocks.get(0);
   }
 
+  /**
+   * Bech32 ids of the pools a stake address is an owner of: its ADA count as their pledge. By the
+   * latest registration of each pool, without pools that have retired since.
+   */
+  public List<String> getOwnedPools(String stakeAddress) {
+    return jdbcTemplate.queryForList(
+        """
+				select ph."view"
+				from stake_address sa
+				join pool_owner po on po.addr_id = sa.id
+				join pool_update pu on pu.id = po.pool_update_id
+				join pool_hash ph on ph.id = pu.hash_id
+				where sa."view" = ?
+					and pu.id = (select max(pu2.id) from pool_update pu2 where pu2.hash_id = pu.hash_id)
+					and not exists (
+						select 1 from pool_retire pr
+						where pr.hash_id = pu.hash_id and pr.announced_tx_id > pu.registered_tx_id
+							and pr.retiring_epoch <= (select max(no) from epoch))
+				order by ph."view"
+				""",
+        String.class,
+        stakeAddress);
+  }
+
   /** The block a pool made last, null for a pool that is unknown or has never made one. */
   public PoolBlock getPoolLatestBlock(String poolHash) {
     List<PoolBlock> blocks =
