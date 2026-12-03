@@ -4,7 +4,10 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import lombok.Value;
 
-/** Open and recently closed governance actions, with the votes of one DRep and one pool if asked for. */
+/**
+ * Open and recently closed governance actions, with the votes of one DRep and one pool if asked
+ * for.
+ */
 @Value
 public class GovernanceOverview {
   @NotNull int currentEpoch;

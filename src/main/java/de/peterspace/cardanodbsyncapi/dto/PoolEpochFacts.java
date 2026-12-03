@@ -63,7 +63,10 @@ public class PoolEpochFacts {
   /** Delegators of the pool in the epoch before. */
   @NotNull int previousDelegators;
 
-  /** Place of the pool among all pools with stake in the epoch, the largest first. Null without stake. */
+  /**
+   * Place of the pool among all pools with stake in the epoch, the largest first. Null without
+   * stake.
+   */
   Integer stakeRank;
 
   /** Pools with stake in the epoch. */

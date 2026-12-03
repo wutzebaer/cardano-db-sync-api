@@ -14,7 +14,9 @@ public class PoolCheck {
   /** Share of the rewards the pool keeps, 0.01 is 1 %. In effect this epoch. */
   @NotNull double margin;
 
-  /** Lovelace the pool takes from its rewards every epoch before sharing them. In effect this epoch. */
+  /**
+   * Lovelace the pool takes from its rewards every epoch before sharing them. In effect this epoch.
+   */
   @NotNull long fixedCost;
 
   @NotNull long pledge;

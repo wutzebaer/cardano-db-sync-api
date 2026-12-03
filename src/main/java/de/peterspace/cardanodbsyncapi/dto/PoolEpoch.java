@@ -13,7 +13,10 @@ public class PoolEpoch {
   /** Blocks the pool made in the epoch so far. */
   @NotNull int blocks;
 
-  /** Stake that counted for the pool in the epoch, in lovelace. Zero while the epoch has no snapshot yet. */
+  /**
+   * Stake that counted for the pool in the epoch, in lovelace. Zero while the epoch has no snapshot
+   * yet.
+   */
   @NotNull long stake;
 
   /** Stake that counted for all pools in the epoch, in lovelace. */

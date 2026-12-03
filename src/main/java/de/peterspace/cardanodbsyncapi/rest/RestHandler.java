@@ -6,29 +6,29 @@ import de.peterspace.cardanodbsyncapi.dto.EpochStake;
 import de.peterspace.cardanodbsyncapi.dto.GovernanceOverview;
 import de.peterspace.cardanodbsyncapi.dto.LiquidityPool;
 import de.peterspace.cardanodbsyncapi.dto.OwnerInfo;
+import de.peterspace.cardanodbsyncapi.dto.PolicyCollection;
+import de.peterspace.cardanodbsyncapi.dto.PolicyRoyalties;
 import de.peterspace.cardanodbsyncapi.dto.PoolBlock;
 import de.peterspace.cardanodbsyncapi.dto.PoolCheck;
-import de.peterspace.cardanodbsyncapi.dto.PoolInfo;
 import de.peterspace.cardanodbsyncapi.dto.PoolEpoch;
 import de.peterspace.cardanodbsyncapi.dto.PoolEpochFacts;
+import de.peterspace.cardanodbsyncapi.dto.PoolInfo;
 import de.peterspace.cardanodbsyncapi.dto.PoolPerformance;
 import de.peterspace.cardanodbsyncapi.dto.ProtocolParams;
-import de.peterspace.cardanodbsyncapi.dto.SlotBlock;
 import de.peterspace.cardanodbsyncapi.dto.ReturnAddress;
 import de.peterspace.cardanodbsyncapi.dto.ScriptOutput;
+import de.peterspace.cardanodbsyncapi.dto.SlotBlock;
 import de.peterspace.cardanodbsyncapi.dto.StakeAddress;
 import de.peterspace.cardanodbsyncapi.dto.StakeCheck;
 import de.peterspace.cardanodbsyncapi.dto.StakeHandle;
-import de.peterspace.cardanodbsyncapi.dto.WalletHandle;
 import de.peterspace.cardanodbsyncapi.dto.StakeInfo;
 import de.peterspace.cardanodbsyncapi.dto.StakeReturnAddress;
-import de.peterspace.cardanodbsyncapi.dto.PolicyCollection;
-import de.peterspace.cardanodbsyncapi.dto.TokenHolder;
-import de.peterspace.cardanodbsyncapi.dto.PolicyRoyalties;
 import de.peterspace.cardanodbsyncapi.dto.TokenDetails;
+import de.peterspace.cardanodbsyncapi.dto.TokenHolder;
 import de.peterspace.cardanodbsyncapi.dto.TokenListItem;
 import de.peterspace.cardanodbsyncapi.dto.TxOut;
 import de.peterspace.cardanodbsyncapi.dto.Utxo;
+import de.peterspace.cardanodbsyncapi.dto.WalletHandle;
 import de.peterspace.cardanodbsyncapi.service.CardanoDbSyncService;
 import de.peterspace.cardanodbsyncapi.service.GovernanceService;
 import de.peterspace.cardanodbsyncapi.service.ScriptService;
@@ -102,14 +102,14 @@ public class RestHandler {
   @Cacheable("getScriptMintedNames")
   public List<String> getScriptMintedNames(
       @Parameter(example = SAMPLE_POLICY_ID) @PathVariable String scriptHash,
-      @Parameter(description = "Start of the token name as hex", example = "000de140")
-          @RequestParam
+      @Parameter(description = "Start of the token name as hex", example = "000de140") @RequestParam
           String namePrefix)
       throws DecoderException {
     return scriptService.getMintedNames(scriptHash, namePrefix);
   }
 
-  @Operation(summary = "The protocol parameters of the current epoch that a transaction is built with")
+  @Operation(
+      summary = "The protocol parameters of the current epoch that a transaction is built with")
   @GetMapping(value = "/protocolParams")
   @Cacheable("getProtocolParams")
   public ProtocolParams getProtocolParams() {
@@ -123,7 +123,8 @@ public class RestHandler {
     return scriptService.getPlutusV3CostModel();
   }
 
-  @Operation(summary = "Active DReps with their name and the ADA delegated to them, the largest first")
+  @Operation(
+      summary = "Active DReps with their name and the ADA delegated to them, the largest first")
   @GetMapping(value = "/dreps")
   @Cacheable("getDreps")
   public List<DRepInfo> getDreps() {
@@ -173,7 +174,8 @@ public class RestHandler {
     return stakeCheckService.getPoolOwners(poolHash);
   }
 
-  @Operation(summary = "Fees, retirement, stake and saturation of a pool. Empty for an unknown pool")
+  @Operation(
+      summary = "Fees, retirement, stake and saturation of a pool. Empty for an unknown pool")
   @GetMapping(value = "/pool/{poolHash}/check")
   @Cacheable("getPoolCheck")
   public PoolCheck getPoolCheck(

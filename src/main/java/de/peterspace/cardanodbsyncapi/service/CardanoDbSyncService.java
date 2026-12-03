@@ -1,13 +1,5 @@
 package de.peterspace.cardanodbsyncapi.service;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ArrayNode;
-import tools.jackson.databind.node.JsonNodeFactory;
-import tools.jackson.databind.node.ObjectNode;
-import tools.jackson.databind.node.StringNode;
 import de.peterspace.cardano.javalib.CardanoUtils;
 import de.peterspace.cardano.javalib.CardanoUtils.AddressType;
 import de.peterspace.cardanodbsyncapi.config.TrackExecutionTime;
@@ -15,16 +7,16 @@ import de.peterspace.cardanodbsyncapi.dto.AccountStatementRow;
 import de.peterspace.cardanodbsyncapi.dto.EpochStake;
 import de.peterspace.cardanodbsyncapi.dto.LiquidityPool;
 import de.peterspace.cardanodbsyncapi.dto.OwnerInfo;
+import de.peterspace.cardanodbsyncapi.dto.PolicyCollection;
+import de.peterspace.cardanodbsyncapi.dto.PolicyRoyalties;
 import de.peterspace.cardanodbsyncapi.dto.PoolInfo;
 import de.peterspace.cardanodbsyncapi.dto.ReturnAddress;
 import de.peterspace.cardanodbsyncapi.dto.StakeAddress;
 import de.peterspace.cardanodbsyncapi.dto.StakeHandle;
 import de.peterspace.cardanodbsyncapi.dto.StakeInfo;
 import de.peterspace.cardanodbsyncapi.dto.StakeReturnAddress;
-import de.peterspace.cardanodbsyncapi.dto.PolicyCollection;
-import de.peterspace.cardanodbsyncapi.dto.TokenHolder;
-import de.peterspace.cardanodbsyncapi.dto.PolicyRoyalties;
 import de.peterspace.cardanodbsyncapi.dto.TokenDetails;
+import de.peterspace.cardanodbsyncapi.dto.TokenHolder;
 import de.peterspace.cardanodbsyncapi.dto.TokenListItem;
 import de.peterspace.cardanodbsyncapi.dto.TxOut;
 import de.peterspace.cardanodbsyncapi.dto.Utxo;
@@ -54,6 +46,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.StringNode;
 
 @Component
 @Slf4j
@@ -110,31 +110,31 @@ public class CardanoDbSyncService {
     log.info("Creating function ct_cip68_metadata");
     jdbcTemplate.execute(
         """
-					CREATE OR REPLACE FUNCTION ct_cip68_metadata(p_policy bytea, p_name bytea)
-					RETURNS jsonb
-					LANGUAGE plpgsql STABLE AS $$
-					BEGIN
-					  IF p_name IS NULL OR length(p_name) < 4
-					     OR substring(p_name from 1 for 4) NOT IN (
-					       decode('000de140', 'hex'),
-					       decode('0014df10', 'hex'),
-					       decode('001bc280', 'hex')
-					     ) THEN
-					    RETURN NULL;
-					  END IF;
-					  RETURN (
-					    SELECT d.value->'fields'->0
-					    FROM multi_asset ref
-					    JOIN ma_tx_out mto ON mto.ident = ref.id
-					    JOIN tx_out txo ON txo.id = mto.tx_out_id AND txo.consumed_by_tx_id IS NULL
-					    JOIN datum d ON d.hash = txo.data_hash
-					    WHERE ref.policy = p_policy
-					      AND ref.name = decode('000643b0', 'hex') || substring(p_name from 5)
-					    LIMIT 1
-					  );
-					END;
-					$$;
-					""");
+        CREATE OR REPLACE FUNCTION ct_cip68_metadata(p_policy bytea, p_name bytea)
+        RETURNS jsonb
+        LANGUAGE plpgsql STABLE AS $$
+        BEGIN
+          IF p_name IS NULL OR length(p_name) < 4
+             OR substring(p_name from 1 for 4) NOT IN (
+               decode('000de140', 'hex'),
+               decode('0014df10', 'hex'),
+               decode('001bc280', 'hex')
+             ) THEN
+            RETURN NULL;
+          END IF;
+          RETURN (
+            SELECT d.value->'fields'->0
+            FROM multi_asset ref
+            JOIN ma_tx_out mto ON mto.ident = ref.id
+            JOIN tx_out txo ON txo.id = mto.tx_out_id AND txo.consumed_by_tx_id IS NULL
+            JOIN datum d ON d.hash = txo.data_hash
+            WHERE ref.policy = p_policy
+              AND ref.name = decode('000643b0', 'hex') || substring(p_name from 5)
+            LIMIT 1
+          );
+        END;
+        $$;
+        """);
     jdbcTemplate.execute("DROP FUNCTION IF EXISTS ct_from_plutus(jsonb);");
 
     log.info("Creating materialized view ct_ma_owners");
@@ -142,22 +142,22 @@ public class CardanoDbSyncService {
       jdbcTemplate.execute("DROP MATERIALIZED VIEW IF EXISTS ct_ma_owners CASCADE;");
       jdbcTemplate.execute(
           """
-					CREATE MATERIALIZED VIEW ct_ma_owners AS
-					select
-						coalesce(sa."view" , a.address) address
-						,sum(mto.quantity) quantity
-						,ma."policy" "policy"
-						,array_agg(distinct encode(ma."name", 'hex'))  maNames
-					from multi_asset ma
-					join ma_tx_out mto on ma.id=mto.ident
-					join tx_out txo on txo.id=mto.tx_out_id
-					join address a on a.id=txo.address_id
-					left join stake_address sa on sa.id=txo.stake_address_id
-					where
-					txo.consumed_by_tx_id is null
-					group by ma."policy", coalesce(sa."view" , a.address)
-					WITH NO DATA;
-					""");
+          CREATE MATERIALIZED VIEW ct_ma_owners AS
+          select
+          	coalesce(sa."view" , a.address) address
+          	,sum(mto.quantity) quantity
+          	,ma."policy" "policy"
+          	,array_agg(distinct encode(ma."name", 'hex'))  maNames
+          from multi_asset ma
+          join ma_tx_out mto on ma.id=mto.ident
+          join tx_out txo on txo.id=mto.tx_out_id
+          join address a on a.id=txo.address_id
+          left join stake_address sa on sa.id=txo.stake_address_id
+          where
+          txo.consumed_by_tx_id is null
+          group by ma."policy", coalesce(sa."view" , a.address)
+          WITH NO DATA;
+          """);
     }
 
     log.info("Creating index ct_ma_owners_address_policy");
@@ -174,25 +174,25 @@ public class CardanoDbSyncService {
       jdbcTemplate.execute("DROP MATERIALIZED VIEW IF EXISTS ct_minswap_pools CASCADE;");
       jdbcTemplate.execute(
           """
-					CREATE MATERIALIZED VIEW ct_minswap_pools AS
-						select
-							ma_a."policy" policy_a,
-							ma_a."name" name_a,
-							mto_a.quantity quantity_a,
-							ma_b."policy" policy_b,
-							ma_b."name" name_b,
-							coalesce(mto_b.quantity, txo.value) quantity_b,
-							mto_a.id id_a,
-							coalesce(mto_b.id, 0) id_b
-						from tx_out txo
-						join ma_tx_out mto_a on mto_a.tx_out_id=txo.id
-						join multi_asset ma_a on ma_a.id=mto_a.ident and ma_a."policy" != decode('f5808c2c990d86da54bfc97d89cee6efa20cd8461616359478d96b4c', 'hex')
-						left join (ma_tx_out mto_b join multi_asset ma_b on ma_b.id = mto_b.ident and ma_b."policy" != decode('f5808c2c990d86da54bfc97d89cee6efa20cd8461616359478d96b4c', 'hex')) on mto_b.tx_out_id = txo.id and mto_b.id != mto_a.id
-						where
-							txo.consumed_by_tx_id is null
-							and txo.address_id in (select a.id from address a where a.payment_cred = decode('ea07b733d932129c378af627436e7cbc2ef0bf96e0036bb51b3bde6b', 'hex'))
-					WITH NO DATA;
-				""");
+          	CREATE MATERIALIZED VIEW ct_minswap_pools AS
+          		select
+          			ma_a."policy" policy_a,
+          			ma_a."name" name_a,
+          			mto_a.quantity quantity_a,
+          			ma_b."policy" policy_b,
+          			ma_b."name" name_b,
+          			coalesce(mto_b.quantity, txo.value) quantity_b,
+          			mto_a.id id_a,
+          			coalesce(mto_b.id, 0) id_b
+          		from tx_out txo
+          		join ma_tx_out mto_a on mto_a.tx_out_id=txo.id
+          		join multi_asset ma_a on ma_a.id=mto_a.ident and ma_a."policy" != decode('f5808c2c990d86da54bfc97d89cee6efa20cd8461616359478d96b4c', 'hex')
+          		left join (ma_tx_out mto_b join multi_asset ma_b on ma_b.id = mto_b.ident and ma_b."policy" != decode('f5808c2c990d86da54bfc97d89cee6efa20cd8461616359478d96b4c', 'hex')) on mto_b.tx_out_id = txo.id and mto_b.id != mto_a.id
+          		where
+          			txo.consumed_by_tx_id is null
+          			and txo.address_id in (select a.id from address a where a.payment_cred = decode('ea07b733d932129c378af627436e7cbc2ef0bf96e0036bb51b3bde6b', 'hex'))
+          	WITH NO DATA;
+          """);
     }
 
     log.info("Creating index ct_minswap_pools_idx");
@@ -270,50 +270,50 @@ public class CardanoDbSyncService {
     String query =
         String.format(
             """
-				select
-					tx.hash tx_hash,
-					txo."index" tx_index,
-					null ma_policy_id,
-					null ma_name,
-					txo.value,
-					(select a.address from address a where a.id = txo.address_id) owning_address,
-					(
-						select a.address
-						from tx_out src
-						join address a on a.id = src.address_id
-						where src.consumed_by_tx_id = txo.tx_id
-						limit 1
-					) source_address
-				from tx_out txo
-				%s
-				join tx on tx.id = txo.tx_id
-				where
-					txo.consumed_by_tx_id is null
-					and %s
-				union
-				select
-					tx.hash,
-					txo."index",
-					ma."policy",
-					ma."name",
-					mto.quantity,
-					(select a.address from address a where a.id = txo.address_id) owning_address,
-					(
-						select a.address
-						from tx_out src
-						join address a on a.id = src.address_id
-						where src.consumed_by_tx_id = txo.tx_id
-						limit 1
-					) source_address
-				from tx_out txo
-				%s
-				join tx on tx.id = txo.tx_id
-				join ma_tx_out mto on mto.tx_out_id=txo.id
-				join multi_asset ma on ma.id=mto.ident
-				where
-					txo.consumed_by_tx_id is null
-					and %s
-				""",
+            select
+            	tx.hash tx_hash,
+            	txo."index" tx_index,
+            	null ma_policy_id,
+            	null ma_name,
+            	txo.value,
+            	(select a.address from address a where a.id = txo.address_id) owning_address,
+            	(
+            		select a.address
+            		from tx_out src
+            		join address a on a.id = src.address_id
+            		where src.consumed_by_tx_id = txo.tx_id
+            		limit 1
+            	) source_address
+            from tx_out txo
+            %s
+            join tx on tx.id = txo.tx_id
+            where
+            	txo.consumed_by_tx_id is null
+            	and %s
+            union
+            select
+            	tx.hash,
+            	txo."index",
+            	ma."policy",
+            	ma."name",
+            	mto.quantity,
+            	(select a.address from address a where a.id = txo.address_id) owning_address,
+            	(
+            		select a.address
+            		from tx_out src
+            		join address a on a.id = src.address_id
+            		where src.consumed_by_tx_id = txo.tx_id
+            		limit 1
+            	) source_address
+            from tx_out txo
+            %s
+            join tx on tx.id = txo.tx_id
+            join ma_tx_out mto on mto.tx_out_id=txo.id
+            join multi_asset ma on ma.id=mto.ident
+            where
+            	txo.consumed_by_tx_id is null
+            	and %s
+            """,
             join, where, join, where);
     return jdbcTemplate.query(
         query,
@@ -337,10 +337,10 @@ public class CardanoDbSyncService {
     }
     String query =
         """
-				select policy_a, name_a, quantity_a, policy_b, name_b, quantity_b
-				from ct_minswap_pools
-				where policy_a=? and name_a=?
-				""";
+        select policy_a, name_a, quantity_a, policy_b, name_b, quantity_b
+        from ct_minswap_pools
+        where policy_a=? and name_a=?
+        """;
     return jdbcTemplate.query(
         query,
         (rs, rowNum) ->
@@ -369,14 +369,14 @@ public class CardanoDbSyncService {
 
       return jdbcTemplate.queryForObject(
           """
-					select (select a.address from address a where a.id = txo.address_id) address
-					from stake_address sa
-					join tx_out txo on txo.stake_address_id=sa.id
-					where sa."view"=?
-					-- "+ 0" keeps the planner from walking the whole primary key to find the first row
-					order by txo.id + 0
-					limit 1
-					""",
+          select (select a.address from address a where a.id = txo.address_id) address
+          from stake_address sa
+          join tx_out txo on txo.stake_address_id=sa.id
+          where sa."view"=?
+          -- "+ 0" keeps the planner from walking the whole primary key to find the first row
+          order by txo.id + 0
+          limit 1
+          """,
           (rs, rowNum) -> new ReturnAddress(rs.getString("address")),
           stakeAddress);
     } catch (EmptyResultDataAccessException e) {
@@ -390,18 +390,18 @@ public class CardanoDbSyncService {
     }
     return jdbcTemplate.query(
         """
-					select sa."view" stake_address, first_out.address
-					from stake_address sa
-					join lateral (
-						select (select a.address from address a where a.id = txo.address_id) address
-						from tx_out txo
-						where txo.stake_address_id=sa.id
-						-- "+ 0" keeps the planner from walking the whole primary key to find the first row
-						order by txo.id + 0
-						limit 1
-					) first_out on true
-					where sa."view" = any(?)
-					""",
+        select sa."view" stake_address, first_out.address
+        from stake_address sa
+        join lateral (
+        	select (select a.address from address a where a.id = txo.address_id) address
+        	from tx_out txo
+        	where txo.stake_address_id=sa.id
+        	-- "+ 0" keeps the planner from walking the whole primary key to find the first row
+        	order by txo.id + 0
+        	limit 1
+        ) first_out on true
+        where sa."view" = any(?)
+        """,
         (rs, rowNum) ->
             new StakeReturnAddress(rs.getString("stake_address"), rs.getString("address")),
         (Object) stakeAddresses.toArray(String[]::new));
@@ -412,12 +412,12 @@ public class CardanoDbSyncService {
       // the address table holds every address once, together with its stake part
       return jdbcTemplate.queryForObject(
           """
-					select sa."view" stakeAddress
-					from address a
-					join stake_address sa on sa.id=a.stake_address_id
-					where a.address=?
-					limit 1
-					""",
+          select sa."view" stakeAddress
+          from address a
+          join stake_address sa on sa.id=a.stake_address_id
+          where a.address=?
+          limit 1
+          """,
           (rs, rowNum) -> new StakeAddress(rs.getString("stakeAddress")),
           address);
     } catch (EmptyResultDataAccessException e) {
@@ -430,8 +430,8 @@ public class CardanoDbSyncService {
     try {
       return jdbcTemplate.queryForObject(
           """
-					select view stakeAddress from stake_address sa where sa.hash_raw=?;
-					""",
+          select view stakeAddress from stake_address sa where sa.hash_raw=?;
+          """,
           (rs, rowNum) -> new StakeAddress(rs.getString("stakeAddress")),
           Hex.decodeHex(stakeAddressHash));
     } catch (EmptyResultDataAccessException e) {
@@ -444,8 +444,8 @@ public class CardanoDbSyncService {
     try {
       return jdbcTemplate.queryForObject(
           """
-					select hash_raw hash from stake_address sa where sa.view=?;
-					""",
+          select hash_raw hash from stake_address sa where sa.view=?;
+          """,
           (rs, rowNum) -> new StakeAddress(Hex.encodeHexString(rs.getBytes("hash"))),
           stakeAddress);
     } catch (EmptyResultDataAccessException e) {
@@ -469,31 +469,31 @@ public class CardanoDbSyncService {
 
     return jdbcTemplate.query(
         """
-						select
-							mtm.id ma_mint_id
-							,b.slot_no
-							,ma."policy" ma_policy_id
-							,ma.name ma_name
-							,ma.fingerprint ma_fingerprint
-							,mtm.quantity
-							,c68.cip68
-							,coalesce(tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'escape'), tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'hex')) cip25
-						from ma_tx_mint mtm
-						join multi_asset ma on ma.id = mtm.ident
-						join tx on tx.id = mtm.tx_id
-						join block b on b.id = tx.block_id
-						left join tx_metadata tm on tm.tx_id = tx.id and tm.key=721
-						left join lateral (select ct_cip68_metadata(ma."policy", ma.name) cip68) c68 on true
-						where true
-						and mtm.quantity > 0
-						and coalesce(c68.cip68, tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'escape'), tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'hex')) is not null
-						"""
+        select
+        	mtm.id ma_mint_id
+        	,b.slot_no
+        	,ma."policy" ma_policy_id
+        	,ma.name ma_name
+        	,ma.fingerprint ma_fingerprint
+        	,mtm.quantity
+        	,c68.cip68
+        	,coalesce(tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'escape'), tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'hex')) cip25
+        from ma_tx_mint mtm
+        join multi_asset ma on ma.id = mtm.ident
+        join tx on tx.id = mtm.tx_id
+        join block b on b.id = tx.block_id
+        left join tx_metadata tm on tm.tx_id = tx.id and tm.key=721
+        left join lateral (select ct_cip68_metadata(ma."policy", ma.name) cip68) c68 on true
+        where true
+        and mtm.quantity > 0
+        and coalesce(c68.cip68, tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'escape'), tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'hex')) is not null
+        """
             + StringUtils.join(filters, " ")
             + """
 
-						order by mtm.id desc
-						limit 100
-						""",
+            order by mtm.id desc
+            limit 100
+            """,
         (rs, rowNum) -> toTokenListItem(rs, rs.getLong("ma_mint_id"), rs.getLong("slot_no")),
         filterParams.toArray());
   }
@@ -543,71 +543,72 @@ public class CardanoDbSyncService {
 
     filters.add(
         """
-							and (
-								length(ma.name) < 4
-								or substring(ma.name from 1 for 4) in (
-									decode('000de140','hex'), decode('0014df10','hex'), decode('001bc280','hex')
-								)
-								or (get_byte(ma.name, 0) >> 4) <> 0
-								or (get_byte(ma.name, 3) & 15) <> 0
-							)""");
+        and (
+        	length(ma.name) < 4
+        	or substring(ma.name from 1 for 4) in (
+        		decode('000de140','hex'), decode('0014df10','hex'), decode('001bc280','hex')
+        	)
+        	or (get_byte(ma.name, 0) >> 4) <> 0
+        	or (get_byte(ma.name, 3) & 15) <> 0
+        )\
+        """);
 
     return jdbcTemplate.query(
         """
-						with page as materialized (
-							select ma.id, ma.policy, ma.name, ma.fingerprint
-							from multi_asset ma
-							where true
-							"""
+        with page as materialized (
+        	select ma.id, ma.policy, ma.name, ma.fingerprint
+        	from multi_asset ma
+        	where true
+        """
             + StringUtils.join(filters, " ")
             + """
 
-							order by ma.policy, ma.name
-							limit 100
-						),
-						agg as materialized (
-							select
-								page.id
-								,page.policy
-								,page.name
-								,page.fingerprint
-								,max(mtm.id) ma_mint_id
-								,max(mtm.id) filter (where mtm.quantity > 0) pos_mint_id
-								,sum(mtm.quantity) quantity
-							from page
-							join ma_tx_mint mtm on mtm.ident = page.id
-							group by page.id, page.policy, page.name, page.fingerprint
-							having sum(mtm.quantity) > 0
-						)
-						select
-							agg.ma_mint_id
-							,b.slot_no
-							,agg.policy ma_policy_id
-							,agg.name ma_name
-							,agg.fingerprint ma_fingerprint
-							,agg.quantity
-							,case
-								when length(agg.name) >= 4 and substring(agg.name from 1 for 4) in (
-									decode('000de140','hex'), decode('0014df10','hex'), decode('001bc280','hex')
-								) then ct_cip68_metadata(agg.policy, agg.name)
-							end cip68
-							,case
-								when length(agg.name) >= 4 and substring(agg.name from 1 for 4) in (
-									decode('000de140','hex'), decode('0014df10','hex'), decode('001bc280','hex')
-								) then null
-								else coalesce(
-									tm.json->encode(agg.policy::bytea, 'hex')->encode(agg.name::bytea, 'escape'),
-									tm.json->encode(agg.policy::bytea, 'hex')->encode(agg.name::bytea, 'hex')
-								)
-							end cip25
-						from agg
-						join ma_tx_mint mtm on mtm.id = agg.ma_mint_id
-						join tx on tx.id = mtm.tx_id
-						join block b on b.id = tx.block_id
-						left join ma_tx_mint mtm_pos on mtm_pos.id = agg.pos_mint_id
-						left join tx_metadata tm on tm.tx_id = mtm_pos.tx_id and tm.key = 721
-						order by agg.policy, agg.name
-						""",
+            	order by ma.policy, ma.name
+            	limit 100
+            ),
+            agg as materialized (
+            	select
+            		page.id
+            		,page.policy
+            		,page.name
+            		,page.fingerprint
+            		,max(mtm.id) ma_mint_id
+            		,max(mtm.id) filter (where mtm.quantity > 0) pos_mint_id
+            		,sum(mtm.quantity) quantity
+            	from page
+            	join ma_tx_mint mtm on mtm.ident = page.id
+            	group by page.id, page.policy, page.name, page.fingerprint
+            	having sum(mtm.quantity) > 0
+            )
+            select
+            	agg.ma_mint_id
+            	,b.slot_no
+            	,agg.policy ma_policy_id
+            	,agg.name ma_name
+            	,agg.fingerprint ma_fingerprint
+            	,agg.quantity
+            	,case
+            		when length(agg.name) >= 4 and substring(agg.name from 1 for 4) in (
+            			decode('000de140','hex'), decode('0014df10','hex'), decode('001bc280','hex')
+            		) then ct_cip68_metadata(agg.policy, agg.name)
+            	end cip68
+            	,case
+            		when length(agg.name) >= 4 and substring(agg.name from 1 for 4) in (
+            			decode('000de140','hex'), decode('0014df10','hex'), decode('001bc280','hex')
+            		) then null
+            		else coalesce(
+            			tm.json->encode(agg.policy::bytea, 'hex')->encode(agg.name::bytea, 'escape'),
+            			tm.json->encode(agg.policy::bytea, 'hex')->encode(agg.name::bytea, 'hex')
+            		)
+            	end cip25
+            from agg
+            join ma_tx_mint mtm on mtm.id = agg.ma_mint_id
+            join tx on tx.id = mtm.tx_id
+            join block b on b.id = tx.block_id
+            left join ma_tx_mint mtm_pos on mtm_pos.id = agg.pos_mint_id
+            left join tx_metadata tm on tm.tx_id = mtm_pos.tx_id and tm.key = 721
+            order by agg.policy, agg.name
+            """,
         (rs, rowNum) -> toTokenListItem(rs, rs.getLong("ma_mint_id"), rs.getLong("slot_no")),
         filterParams.toArray());
   }
@@ -632,28 +633,28 @@ public class CardanoDbSyncService {
     String query =
         String.format(
             """
-						select
-							ma."policy" ma_policy_id
-							,ma.name ma_name
-							,max(ma.fingerprint) ma_fingerprint
-							,sum(mto.quantity) quantity
-							,ct_cip68_metadata(ma."policy", ma.name) cip68
-							,(select
-								coalesce(tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'escape'), tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'hex'))
-								from ma_tx_mint mtm
-								join tx_metadata tm on tm.tx_id=mtm.tx_id and tm."key"=721
-								where mtm.ident=max(mto.ident) and mtm.quantity>0
-								order by tm.id desc limit 1) cip25
-						from tx_out txo
-						%s
-						join ma_tx_out mto on mto.tx_out_id=txo.id
-						join multi_asset ma on ma.id=mto.ident
-						where
-							txo.consumed_by_tx_id is null
-							and %s
-						group by ma."policy", ma.name
-						order by max(txo.id) desc
-						""",
+            select
+            	ma."policy" ma_policy_id
+            	,ma.name ma_name
+            	,max(ma.fingerprint) ma_fingerprint
+            	,sum(mto.quantity) quantity
+            	,ct_cip68_metadata(ma."policy", ma.name) cip68
+            	,(select
+            		coalesce(tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'escape'), tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'hex'))
+            		from ma_tx_mint mtm
+            		join tx_metadata tm on tm.tx_id=mtm.tx_id and tm."key"=721
+            		where mtm.ident=max(mto.ident) and mtm.quantity>0
+            		order by tm.id desc limit 1) cip25
+            from tx_out txo
+            %s
+            join ma_tx_out mto on mto.tx_out_id=txo.id
+            join multi_asset ma on ma.id=mto.ident
+            where
+            	txo.consumed_by_tx_id is null
+            	and %s
+            group by ma."policy", ma.name
+            order by max(txo.id) desc
+            """,
             join, where);
     return jdbcTemplate.query(query, (rs, rowNum) -> toTokenListItem(rs, null, null), hash);
   }
@@ -670,28 +671,28 @@ public class CardanoDbSyncService {
       throws DecoderException {
     String query =
         """
-				select
-					b.slot_no
-					,ma."policy" ma_policy_id
-					,ma.name ma_name
-					,ma.fingerprint
-					,ct_cip68_metadata(ma."policy", ma.name) cip68
-					,coalesce(tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'escape'), tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'hex')) cip25
-					,script.json ma_policy_script
-					,tx.hash tx_hash
-					,(select sum(quantity) from ma_tx_mint mtm_total where mtm_total.ident = mtm.ident) total_supply
-				from ma_tx_mint mtm
-				join multi_asset ma on ma.id = mtm.ident
-				join tx on tx.id = mtm.tx_id
-				join block b on b.id = tx.block_id
-				left join tx_metadata tm on tm.tx_id = tx.id and tm.key=721
-				join script on script.hash=ma."policy"
-				where
-					%s
-					and mtm.quantity>0
-				order by mtm.id desc
-				limit 1
-				""";
+        select
+        	b.slot_no
+        	,ma."policy" ma_policy_id
+        	,ma.name ma_name
+        	,ma.fingerprint
+        	,ct_cip68_metadata(ma."policy", ma.name) cip68
+        	,coalesce(tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'escape'), tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'hex')) cip25
+        	,script.json ma_policy_script
+        	,tx.hash tx_hash
+        	,(select sum(quantity) from ma_tx_mint mtm_total where mtm_total.ident = mtm.ident) total_supply
+        from ma_tx_mint mtm
+        join multi_asset ma on ma.id = mtm.ident
+        join tx on tx.id = mtm.tx_id
+        join block b on b.id = tx.block_id
+        left join tx_metadata tm on tm.tx_id = tx.id and tm.key=721
+        join script on script.hash=ma."policy"
+        where
+        	%s
+        	and mtm.quantity>0
+        order by mtm.id desc
+        limit 1
+        """;
     String whereClause;
     Object[] params;
 
@@ -716,31 +717,31 @@ public class CardanoDbSyncService {
   }
 
   /**
-   * The royalties of a policy: the 777 metadata of the first mint of its token with the empty
-   * name (CIP-27), or null if there is none. Old tokens name the rate "pct" and write the address
-   * as one string instead of chunks.
+   * The royalties of a policy: the 777 metadata of the first mint of its token with the empty name
+   * (CIP-27), or null if there is none. Old tokens name the rate "pct" and write the address as one
+   * string instead of chunks.
    */
   public PolicyRoyalties getPolicyRoyalties(String policyId) throws DecoderException {
     try {
       return jdbcTemplate.queryForObject(
           """
-					select
-						coalesce(tm.json->>'rate', tm.json->>'pct') rate
-						,case when jsonb_typeof(tm.json->'addr') = 'array'
-							then (select string_agg(e.value, '' order by e.ordinality) from jsonb_array_elements_text(tm.json->'addr') with ordinality e)
-							else tm.json->>'addr' end address
-						,not exists (
-							select 1 from multi_asset ma_other
-							join ma_tx_mint mtm_other on mtm_other.ident = ma_other.id
-							where ma_other."policy" = ma."policy" and mtm_other.tx_id < mtm.tx_id
-						) first_mint
-					from multi_asset ma
-					join ma_tx_mint mtm on mtm.ident = ma.id
-					join tx_metadata tm on tm.tx_id = mtm.tx_id and tm.key = 777
-					where ma."policy" = ? and ma.name = ''::bytea and mtm.quantity > 0
-					order by mtm.id
-					limit 1
-					""",
+          select
+          	coalesce(tm.json->>'rate', tm.json->>'pct') rate
+          	,case when jsonb_typeof(tm.json->'addr') = 'array'
+          		then (select string_agg(e.value, '' order by e.ordinality) from jsonb_array_elements_text(tm.json->'addr') with ordinality e)
+          		else tm.json->>'addr' end address
+          	,not exists (
+          		select 1 from multi_asset ma_other
+          		join ma_tx_mint mtm_other on mtm_other.ident = ma_other.id
+          		where ma_other."policy" = ma."policy" and mtm_other.tx_id < mtm.tx_id
+          	) first_mint
+          from multi_asset ma
+          join ma_tx_mint mtm on mtm.ident = ma.id
+          join tx_metadata tm on tm.tx_id = mtm.tx_id and tm.key = 777
+          where ma."policy" = ? and ma.name = ''::bytea and mtm.quantity > 0
+          order by mtm.id
+          limit 1
+          """,
           (rs, rowNum) ->
               new PolicyRoyalties(
                   rs.getString("rate"), rs.getString("address"), rs.getBoolean("first_mint")),
@@ -755,36 +756,36 @@ public class CardanoDbSyncService {
    * its token with the empty name, which only the owner of the policy can do (validation method 1,
    * the token as beacon). The registration has to name this policy and this token. Its scope is 0,
    * a native script as the standard defines it, or 1, which cardano-tools.io writes for a policy
-   * that is a Plutus contract and for which the standard has no scope yet. Of several the
-   * one with the highest nonce counts. Null if there is none or it has no name. Description and
-   * image are written in pieces of 64 bytes, which are put together here.
+   * that is a Plutus contract and for which the standard has no scope yet. Of several the one with
+   * the highest nonce counts. Null if there is none or it has no name. Description and image are
+   * written in pieces of 64 bytes, which are put together here.
    */
   public PolicyCollection getPolicyCollection(String policyId) throws DecoderException {
     try {
       return jdbcTemplate.queryForObject(
           """
-					select
-						c.details ->> '0' name
-						,case jsonb_typeof(c.details -> '1')
-							when 'array' then (select string_agg(e.value, '' order by e.ordinality) from jsonb_array_elements_text(c.details -> '1') with ordinality e)
-							when 'string' then c.details ->> '1' end description
-						,case jsonb_typeof(c.details -> '2')
-							when 'array' then (select string_agg(e.value, '' order by e.ordinality) from jsonb_array_elements_text(c.details -> '2') with ordinality e)
-							when 'string' then c.details ->> '2' end image
-					from multi_asset ma
-					join ma_tx_mint mtm on mtm.ident = ma.id
-					join tx_metadata tm on tm.tx_id = mtm.tx_id and tm.key = 867
-					cross join lateral (select coalesce(tm.json #> '{1,6,25,1}', tm.json #> '{1,6,68,1}') details) c
-					where ma."policy" = ? and ma.name = ''::bytea and mtm.quantity > 0
-						and tm.json #>> '{1,1,0}' in ('0', '1')
-						and tm.json #>> '{1,1,1}' = '0x' || encode(ma."policy", 'hex')
-						and tm.json #>> '{1,3,0}' = '1'
-						and tm.json #>> '{1,3,1,0}' = '0x' || encode(ma."policy", 'hex')
-						and tm.json #>> '{1,3,1,1}' in ('0x', '')
-						and jsonb_typeof(c.details -> '0') = 'string'
-					order by case when tm.json #>> '{1,4}' ~ '^[0-9]{1,18}$' then (tm.json #>> '{1,4}')::bigint else -1 end desc, mtm.id desc
-					limit 1
-					""",
+          select
+          	c.details ->> '0' name
+          	,case jsonb_typeof(c.details -> '1')
+          		when 'array' then (select string_agg(e.value, '' order by e.ordinality) from jsonb_array_elements_text(c.details -> '1') with ordinality e)
+          		when 'string' then c.details ->> '1' end description
+          	,case jsonb_typeof(c.details -> '2')
+          		when 'array' then (select string_agg(e.value, '' order by e.ordinality) from jsonb_array_elements_text(c.details -> '2') with ordinality e)
+          		when 'string' then c.details ->> '2' end image
+          from multi_asset ma
+          join ma_tx_mint mtm on mtm.ident = ma.id
+          join tx_metadata tm on tm.tx_id = mtm.tx_id and tm.key = 867
+          cross join lateral (select coalesce(tm.json #> '{1,6,25,1}', tm.json #> '{1,6,68,1}') details) c
+          where ma."policy" = ? and ma.name = ''::bytea and mtm.quantity > 0
+          	and tm.json #>> '{1,1,0}' in ('0', '1')
+          	and tm.json #>> '{1,1,1}' = '0x' || encode(ma."policy", 'hex')
+          	and tm.json #>> '{1,3,0}' = '1'
+          	and tm.json #>> '{1,3,1,0}' = '0x' || encode(ma."policy", 'hex')
+          	and tm.json #>> '{1,3,1,1}' in ('0x', '')
+          	and jsonb_typeof(c.details -> '0') = 'string'
+          order by case when tm.json #>> '{1,4}' ~ '^[0-9]{1,18}$' then (tm.json #>> '{1,4}')::bigint else -1 end desc, mtm.id desc
+          limit 1
+          """,
           (rs, rowNum) ->
               new PolicyCollection(
                   rs.getString("name"), rs.getString("description"), rs.getString("image")),
@@ -798,21 +799,21 @@ public class CardanoDbSyncService {
     try {
       return jdbcTemplate.queryForObject(
           """
-							select
-								(select sum(value) from tx_out utxo where utxo.stake_address_id=d.addr_id and utxo.consumed_by_tx_id is null) stake
-								,(select view from pool_hash ph where ph.id=d.pool_hash_id order by id desc limit 1) pool_hash
-								,(select ticker_name from off_chain_pool_data pod where pod.pool_id=d.pool_hash_id order by id desc limit 1) ticker_name
-								,(select sum(amount) from epoch_stake es where es.pool_id=d.pool_hash_id and es.epoch_no = (select max(epoch_no) from epoch_stake es2 where es2.pool_id=d.pool_hash_id)) total_stake
-								-- a refund returns the deposit of a retired pool, it is not earned
-								,(select coalesce(sum(r.amount), 0) from reward r where r.addr_id=d.addr_id and r.pool_id=d.pool_hash_id and r.type <> 'refund') pool_rewards
-							from delegation d
-							join stake_address sa on sa.id=d.addr_id
-							where sa."view"=?
-								-- a deregistration ends the delegation, only what was delegated after it counts
-								and d.tx_id > coalesce((select max(sd.tx_id) from stake_deregistration sd where sd.addr_id=d.addr_id), 0)
-							order by d.id desc
-							limit 1
-							""",
+          select
+          	(select sum(value) from tx_out utxo where utxo.stake_address_id=d.addr_id and utxo.consumed_by_tx_id is null) stake
+          	,(select view from pool_hash ph where ph.id=d.pool_hash_id order by id desc limit 1) pool_hash
+          	,(select ticker_name from off_chain_pool_data pod where pod.pool_id=d.pool_hash_id order by id desc limit 1) ticker_name
+          	,(select sum(amount) from epoch_stake es where es.pool_id=d.pool_hash_id and es.epoch_no = (select max(epoch_no) from epoch_stake es2 where es2.pool_id=d.pool_hash_id)) total_stake
+          	-- a refund returns the deposit of a retired pool, it is not earned
+          	,(select coalesce(sum(r.amount), 0) from reward r where r.addr_id=d.addr_id and r.pool_id=d.pool_hash_id and r.type <> 'refund') pool_rewards
+          from delegation d
+          join stake_address sa on sa.id=d.addr_id
+          where sa."view"=?
+          	-- a deregistration ends the delegation, only what was delegated after it counts
+          	and d.tx_id > coalesce((select max(sd.tx_id) from stake_deregistration sd where sd.addr_id=d.addr_id), 0)
+          order by d.id desc
+          limit 1
+          """,
           (rs, rowNum) ->
               new StakeInfo(
                   rs.getLong("stake"),
@@ -830,46 +831,46 @@ public class CardanoDbSyncService {
   public List<PoolInfo> getPoolList() {
     return jdbcTemplate.query(
         """
-				select ticker_name, pool_hash
-				from (
-					-- off_chain_pool_data keeps every metadata a pool ever registered, the latest has the highest pmr_id
-					select distinct on (pod.pool_id) pod.ticker_name, ph."view" pool_hash
-					from off_chain_pool_data pod
-					join pool_hash ph on ph.id=pod.pool_id
-					order by pod.pool_id, pod.pmr_id desc
-				) latest
-				order by ticker_name
-				""",
+        select ticker_name, pool_hash
+        from (
+        	-- off_chain_pool_data keeps every metadata a pool ever registered, the latest has the highest pmr_id
+        	select distinct on (pod.pool_id) pod.ticker_name, ph."view" pool_hash
+        	from off_chain_pool_data pod
+        	join pool_hash ph on ph.id=pod.pool_id
+        	order by pod.pool_id, pod.pmr_id desc
+        ) latest
+        order by ticker_name
+        """,
         (rs, rowNum) -> new PoolInfo(rs.getString("ticker_name"), rs.getString("pool_hash")));
   }
 
   public List<EpochStake> getEpochStake(String poolHash, int epoch) {
     return jdbcTemplate.query(
         """
-				select
-					sa."view" stake_address,
-					es.amount
-				from pool_hash ph
-				join epoch_stake es on es.pool_id=ph.id
-				join stake_address sa on sa.id=es.addr_id
-				where
-				ph.view=?
-				and epoch_no=?
-				""",
+        select
+        	sa."view" stake_address,
+        	es.amount
+        from pool_hash ph
+        join epoch_stake es on es.pool_id=ph.id
+        join stake_address sa on sa.id=es.addr_id
+        where
+        ph.view=?
+        and epoch_no=?
+        """,
         (rs, rowNum) -> new EpochStake(rs.getString("stake_address"), rs.getLong("amount")),
         poolHash,
         epoch);
   }
 
   /**
-   * Who holds a token, the largest holders first and at most {@code limit} of them, as
-   * ct_ma_owners has it: the view is refreshed every hour, so a token that changed hands since is
-   * still with its previous holder. Reading the unspent outputs instead walks every output the
-   * token was ever in, which takes minutes for a token that is traded a lot.
+   * Who holds a token, the largest holders first and at most {@code limit} of them, as ct_ma_owners
+   * has it: the view is refreshed every hour, so a token that changed hands since is still with its
+   * previous holder. Reading the unspent outputs instead walks every output the token was ever in,
+   * which takes minutes for a token that is traded a lot.
    *
    * <p>The view adds up the tokens of a policy per holder. That is the token's own quantity where
-   * the policy has no other token; for other policies the quantity is not known and given as 0,
-   * and the holders come in the order of what they hold of the policy.
+   * the policy has no other token; for other policies the quantity is not known and given as 0, and
+   * the holders come in the order of what they hold of the policy.
    */
   public List<TokenHolder> getTokenHolders(String policyId, String assetName, int limit)
       throws DecoderException {
@@ -885,12 +886,12 @@ public class CardanoDbSyncService {
     boolean onlyToken = tokens != null && tokens == 1;
     return jdbcTemplate.query(
         """
-					select mo.address, mo.quantity
-					from ct_ma_owners mo
-					where mo."policy"=? and ? = any(mo.maNames)
-					order by mo.quantity desc, mo.address
-					limit ?
-					""",
+        select mo.address, mo.quantity
+        from ct_ma_owners mo
+        where mo."policy"=? and ? = any(mo.maNames)
+        order by mo.quantity desc, mo.address
+        limit ?
+        """,
         (rs, rowNum) ->
             new TokenHolder(rs.getString("address"), onlyToken ? rs.getLong("quantity") : 0),
         policy,
@@ -904,8 +905,8 @@ public class CardanoDbSyncService {
     }
     return jdbcTemplate.query(
         """
-					select * from ct_ma_owners mo where mo.policy=?
-				""",
+        	select * from ct_ma_owners mo where mo.policy=?
+        """,
         (rs, rowNum) -> {
           List<String> maNames = new ArrayList<>();
           ResultSet maNamesRs = rs.getArray("maNames").getResultSet();
@@ -989,48 +990,48 @@ public class CardanoDbSyncService {
     // only an OG flag, in the metadata of its mint.
     jdbcTemplate.query(
         """
-					select
-						sa.view stake_address,
-						ma.name asset_name,
-						coalesce(ref.value->'fields'->2->'map'
-							@> '[{"k":{"bytes":"64656661756c74"},"v":{"int":1}}]'::jsonb, false) manual_default,
-						coalesce(
-							(select (e->'v'->>'int')::bigint
-							from jsonb_array_elements(ref.value->'fields'->0->'map') e
-							where e->'k'->>'bytes' = '6f675f6e756d626572'
-							limit 1),
-							0) og_number,
-						coalesce(mint.og, false) og,
-						coalesce(mint.slot_no, 0) created_slot
-					from stake_address sa
-					join tx_out txo on txo.stake_address_id=sa.id and txo.consumed_by_tx_id is null
-					join ma_tx_out mto on mto.tx_out_id=txo.id
-					join multi_asset ma on ma.id=mto.ident and ma."policy"=?
-					left join lateral (
-						select d.value
-						from multi_asset r
-						join ma_tx_out rmto on rmto.ident=r.id
-						join tx_out rtxo on rtxo.id=rmto.tx_out_id and rtxo.consumed_by_tx_id is null
-						join datum d on d.id=rtxo.inline_datum_id
-						where r."policy"=ma."policy" and r.name=decode('000643b0', 'hex') || substring(ma.name from 5)
-						limit 1
-					) ref on substring(ma.name from 1 for 4)=decode('000de140', 'hex')
-					left join lateral (
-						select
-							b.slot_no,
-							case when get_byte(ma.name, 0) <> 0 then
-								tm.json->encode(ma."policy", 'hex')->convert_from(ma.name, 'UTF8')->'core'->>'og' = '1'
-							end og
-						from ma_tx_mint mtm
-						join tx t on t.id=mtm.tx_id
-						join block b on b.id=t.block_id
-						left join tx_metadata tm on tm.tx_id=t.id and tm.key=721
-						where mtm.ident=ma.id and mtm.quantity > 0
-						order by b.slot_no
-						limit 1
-					) mint on true
-					where sa.view = any(?)
-					""",
+        select
+        	sa.view stake_address,
+        	ma.name asset_name,
+        	coalesce(ref.value->'fields'->2->'map'
+        		@> '[{"k":{"bytes":"64656661756c74"},"v":{"int":1}}]'::jsonb, false) manual_default,
+        	coalesce(
+        		(select (e->'v'->>'int')::bigint
+        		from jsonb_array_elements(ref.value->'fields'->0->'map') e
+        		where e->'k'->>'bytes' = '6f675f6e756d626572'
+        		limit 1),
+        		0) og_number,
+        	coalesce(mint.og, false) og,
+        	coalesce(mint.slot_no, 0) created_slot
+        from stake_address sa
+        join tx_out txo on txo.stake_address_id=sa.id and txo.consumed_by_tx_id is null
+        join ma_tx_out mto on mto.tx_out_id=txo.id
+        join multi_asset ma on ma.id=mto.ident and ma."policy"=?
+        left join lateral (
+        	select d.value
+        	from multi_asset r
+        	join ma_tx_out rmto on rmto.ident=r.id
+        	join tx_out rtxo on rtxo.id=rmto.tx_out_id and rtxo.consumed_by_tx_id is null
+        	join datum d on d.id=rtxo.inline_datum_id
+        	where r."policy"=ma."policy" and r.name=decode('000643b0', 'hex') || substring(ma.name from 5)
+        	limit 1
+        ) ref on substring(ma.name from 1 for 4)=decode('000de140', 'hex')
+        left join lateral (
+        	select
+        		b.slot_no,
+        		case when get_byte(ma.name, 0) <> 0 then
+        			tm.json->encode(ma."policy", 'hex')->convert_from(ma.name, 'UTF8')->'core'->>'og' = '1'
+        		end og
+        	from ma_tx_mint mtm
+        	join tx t on t.id=mtm.tx_id
+        	join block b on b.id=t.block_id
+        	left join tx_metadata tm on tm.tx_id=t.id and tm.key=721
+        	where mtm.ident=ma.id and mtm.quantity > 0
+        	order by b.slot_no
+        	limit 1
+        ) mint on true
+        where sa.view = any(?)
+        """,
         rs -> {
           String name = handleName(rs.getBytes("asset_name"));
           if (name != null) {
@@ -1063,8 +1064,7 @@ public class CardanoDbSyncService {
     if (assetName[0] != 0) {
       return new String(assetName, StandardCharsets.UTF_8);
     }
-    if (assetName.length > 4
-        && Arrays.equals(assetName, 0, 4, CIP68_USER_TOKEN, 0, 4)) {
+    if (assetName.length > 4 && Arrays.equals(assetName, 0, 4, CIP68_USER_TOKEN, 0, 4)) {
       return new String(assetName, 4, assetName.length - 4, StandardCharsets.UTF_8);
     }
     return null;
@@ -1079,17 +1079,17 @@ public class CardanoDbSyncService {
     try {
       return jdbcTemplate.queryForObject(
           """
-					select coalesce(sa.view, a.address) address
-					from multi_asset ma
-					join ma_tx_out mto on mto.ident = ma.id
-					join tx_out txo on txo.id = mto.tx_out_id and txo.consumed_by_tx_id is null
-					join address a on a.id = txo.address_id
-					left join stake_address sa on sa.id = txo.stake_address_id
-					where
-					ma."policy"=?
-					and ma.name in (?, ?)
-					limit 1
-					""",
+          select coalesce(sa.view, a.address) address
+          from multi_asset ma
+          join ma_tx_out mto on mto.ident = ma.id
+          join tx_out txo on txo.id = mto.tx_out_id and txo.consumed_by_tx_id is null
+          join address a on a.id = txo.address_id
+          left join stake_address sa on sa.id = txo.stake_address_id
+          where
+          ma."policy"=?
+          and ma.name in (?, ?)
+          limit 1
+          """,
           (rs, rowNum) -> new StakeAddress(rs.getString("address")),
           handlePolicyBytes,
           plainName,
@@ -1103,11 +1103,11 @@ public class CardanoDbSyncService {
     try {
       return jdbcTemplate.queryForObject(
           """
-					select json_agg(tm."json" order by tm.key)
-					from tx t
-					join tx_metadata tm on tm.tx_id=t.id
-					where t.hash=?
-					""",
+          select json_agg(tm."json" order by tm.key)
+          from tx t
+          join tx_metadata tm on tm.tx_id=t.id
+          where t.hash=?
+          """,
           (rs, rowNum) -> rs.getString(1),
           Hex.decodeHex(txId));
     } catch (EmptyResultDataAccessException e) {
@@ -1119,12 +1119,12 @@ public class CardanoDbSyncService {
     try {
       return jdbcTemplate.query(
           """
-					select a.address, txo.value
-					from tx t
-					join tx_out txo on txo.tx_id=t.id
-					join address a on a.id=txo.address_id
-					where t.hash=?
-					""",
+          select a.address, txo.value
+          from tx t
+          join tx_out txo on txo.tx_id=t.id
+          join address a on a.id=txo.address_id
+          where t.hash=?
+          """,
           (rs, rowNum) -> new TxOut(rs.getString("address"), rs.getLong("value")),
           Hex.decodeHex(txId));
     } catch (EmptyResultDataAccessException e) {
@@ -1135,8 +1135,8 @@ public class CardanoDbSyncService {
   public Boolean isTransactionConfirmed(String txId) throws DataAccessException, DecoderException {
     return jdbcTemplate.queryForObject(
         """
-				select count(*) from tx where hash=?
-				""",
+        select count(*) from tx where hash=?
+        """,
         (rs, rowNum) -> rs.getBoolean(1),
         Hex.decodeHex(txId));
   }
@@ -1144,41 +1144,41 @@ public class CardanoDbSyncService {
   public Long getTip() {
     return jdbcTemplate.queryForObject(
         """
-				select max(slot_no) from block
-				""",
+        select max(slot_no) from block
+        """,
         (rs, rowNum) -> rs.getLong(1));
   }
 
   public List<TokenDetails> getMints(String stakeAddress) {
     return jdbcTemplate.query(
         """
-							select
-								b.slot_no
-								,ma."policy" ma_policy_id
-								,ma.name ma_name
-								,ma.fingerprint
-								,c68.cip68
-								,coalesce(tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'escape'), tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'hex')) cip25
-								,script.json ma_policy_script
-								,tx.hash tx_hash
-								,(select sum(quantity) from ma_tx_mint mtm_total where mtm_total.ident = mtm.ident) total_supply
-							from ma_tx_mint mtm
-							join multi_asset ma ON ma.id=mtm.ident
-							join tx on tx.id=mtm.tx_id
-							join block b on b.id = tx.block_id
-							left join tx_metadata tm on tm.tx_id = tx.id and tm."key"=721
-							left join lateral (select ct_cip68_metadata(ma."policy", ma.name) cip68) c68 on true
-							join script on script.hash=ma."policy"
-							where exists (
-								select 1
-								from tx_out to2
-								join stake_address sa on sa.id=to2.stake_address_id
-								where to2.tx_id=mtm.tx_id
-									and sa.view=?
-							)
-							and mtm.quantity > 0
-							order by mtm.id desc
-						""",
+        	select
+        		b.slot_no
+        		,ma."policy" ma_policy_id
+        		,ma.name ma_name
+        		,ma.fingerprint
+        		,c68.cip68
+        		,coalesce(tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'escape'), tm.json->encode(ma.policy::bytea, 'hex')->encode(ma.name::bytea, 'hex')) cip25
+        		,script.json ma_policy_script
+        		,tx.hash tx_hash
+        		,(select sum(quantity) from ma_tx_mint mtm_total where mtm_total.ident = mtm.ident) total_supply
+        	from ma_tx_mint mtm
+        	join multi_asset ma ON ma.id=mtm.ident
+        	join tx on tx.id=mtm.tx_id
+        	join block b on b.id = tx.block_id
+        	left join tx_metadata tm on tm.tx_id = tx.id and tm."key"=721
+        	left join lateral (select ct_cip68_metadata(ma."policy", ma.name) cip68) c68 on true
+        	join script on script.hash=ma."policy"
+        	where exists (
+        		select 1
+        		from tx_out to2
+        		join stake_address sa on sa.id=to2.stake_address_id
+        		where to2.tx_id=mtm.tx_id
+        			and sa.view=?
+        	)
+        	and mtm.quantity > 0
+        	order by mtm.id desc
+        """,
         (rs, rowNum) -> toTokenDetails(rs),
         stakeAddress);
   }
@@ -1195,53 +1195,53 @@ public class CardanoDbSyncService {
     byte[] paymentCred = Hex.decodeHex(CardanoUtils.extractPaymentHash(address));
     return jdbcTemplate.query(
         """
-						select
-							"time" "timestamp",
-							min("epoch_no") epoch,
-							min(encode(hash, 'hex')) tx_hash,
-							sum("WITHDRAWN") withdrawn,
-							sum("REWARDS") rewards,
-							sum("OUT") "OUT",
-							sum("IN") "IN",
-							(sum("IN")-sum("OUT")-sum("WITHDRAWN")+sum("REWARDS")) "change",
-							sum(sum("IN")-sum("OUT")-sum("WITHDRAWN")+sum("REWARDS")) over (order by min("time") asc, txId asc rows between unbounded preceding and current row),
-							string_agg(distinct "TYPE", ',') operations
-							from (
-									-- normal input
-									select
-										t2.id txId,
-										b2.time,
-										b2.epoch_no,
-										t2.hash,
-										'IN' "TYPE",
-										0 "OUT",
-										to2.value "IN",
-										0 "WITHDRAWN",
-										0 "REWARDS"
-									from tx_out to2
-									join tx t2 on t2.id=to2.tx_id
-									join block b2 on b2.id=t2.block_id
-									where to2.address_id in (select a.id from address a where a.payment_cred = ?)
-									union all
-									-- normal output
-									select
-										t2.id txId,
-										b2.time,
-										b2.epoch_no,
-										t2.hash,
-										'OUT' "TYPE",
-										to2.value "OUT",
-										0 "IN",
-										0 "WITHDRAWN",
-										0 "REWARDS"
-									from tx_out to2
-									join tx t2 on t2.id=to2.consumed_by_tx_id
-									join block b2 on b2.id=t2.block_id
-									where to2.address_id in (select a.id from address a where a.payment_cred = ?)
-						) movings
-						group by "timestamp", txId
-						order by "timestamp" desc, txId desc
-						""",
+        select
+        	"time" "timestamp",
+        	min("epoch_no") epoch,
+        	min(encode(hash, 'hex')) tx_hash,
+        	sum("WITHDRAWN") withdrawn,
+        	sum("REWARDS") rewards,
+        	sum("OUT") "OUT",
+        	sum("IN") "IN",
+        	(sum("IN")-sum("OUT")-sum("WITHDRAWN")+sum("REWARDS")) "change",
+        	sum(sum("IN")-sum("OUT")-sum("WITHDRAWN")+sum("REWARDS")) over (order by min("time") asc, txId asc rows between unbounded preceding and current row),
+        	string_agg(distinct "TYPE", ',') operations
+        	from (
+        			-- normal input
+        			select
+        				t2.id txId,
+        				b2.time,
+        				b2.epoch_no,
+        				t2.hash,
+        				'IN' "TYPE",
+        				0 "OUT",
+        				to2.value "IN",
+        				0 "WITHDRAWN",
+        				0 "REWARDS"
+        			from tx_out to2
+        			join tx t2 on t2.id=to2.tx_id
+        			join block b2 on b2.id=t2.block_id
+        			where to2.address_id in (select a.id from address a where a.payment_cred = ?)
+        			union all
+        			-- normal output
+        			select
+        				t2.id txId,
+        				b2.time,
+        				b2.epoch_no,
+        				t2.hash,
+        				'OUT' "TYPE",
+        				to2.value "OUT",
+        				0 "IN",
+        				0 "WITHDRAWN",
+        				0 "REWARDS"
+        			from tx_out to2
+        			join tx t2 on t2.id=to2.consumed_by_tx_id
+        			join block b2 on b2.id=t2.block_id
+        			where to2.address_id in (select a.id from address a where a.payment_cred = ?)
+        ) movings
+        group by "timestamp", txId
+        order by "timestamp" desc, txId desc
+        """,
         accountStatementRowMapper,
         paymentCred,
         paymentCred);
@@ -1250,88 +1250,88 @@ public class CardanoDbSyncService {
   private List<AccountStatementRow> accountStatement(String stakeAddress) {
     return jdbcTemplate.query(
         """
-						select
-							"time" "timestamp",
-							min("epoch_no") epoch,
-							min(encode(hash, 'hex')) tx_hash,
-							sum("WITHDRAWN") withdrawn,
-							sum("REWARDS") rewards,
-							sum("OUT") "OUT",
-							sum("IN") "IN",
-							(sum("IN")-sum("OUT")-sum("WITHDRAWN")+sum("REWARDS")) "change",
-							sum(sum("IN")-sum("OUT")-sum("WITHDRAWN")+sum("REWARDS")) over (order by min("time") asc, txId asc rows between unbounded preceding and current row),
-							string_agg(distinct "TYPE", ',') operations
-							from (
-									-- normal input
-									select
-										t2.id txId,
-										b2.time,
-										b2.epoch_no,
-										t2.hash,
-										'IN' "TYPE",
-										0 "OUT",
-										to2.value "IN",
-										0 "WITHDRAWN",
-										0 "REWARDS"
-									from tx_out to2
-									join tx t2 on t2.id=to2.tx_id
-									join block b2 on b2.id=t2.block_id
-									join stake_address sa on sa.id=to2.stake_address_id
-									where sa."view" = ?
-									union all
-									-- normal output
-									select
-										t2.id txId,
-										b2.time,
-										b2.epoch_no,
-										t2.hash,
-										'OUT' "TYPE",
-										to2.value "OUT",
-										0 "IN",
-										0 "WITHDRAWN",
-										0 "REWARDS"
-									from tx_out to2
-									join tx t2 on t2.id=to2.consumed_by_tx_id
-									join block b2 on b2.id=t2.block_id
-									join stake_address sa on sa.id=to2.stake_address_id
-									where sa."view" = ?
-									union all
-									-- withdrawn
-									select
-										t2.id txId,
-										b2.time,
-										b2.epoch_no,
-										t2.hash,
-										'WITHDRAW' "TYPE",
-										0 "OUT",
-										0 "IN",
-										wi.amount "WITHDRAWN",
-										0 "REWARDS"
-									from withdrawal wi
-									join tx t2 on t2.id=wi.tx_id
-									join block b2 on b2.id=t2.block_id
-									join stake_address sa on sa.id=wi.addr_id
-									where sa."view" = ?
-									union all
-									-- generated reward
-									select
-										0 "txId",
-										-- start of the epoch, calculated: "epoch" is a view that aggregates the current epoch's blocks on every lookup
-										TO_TIMESTAMP(rw.earned_epoch * 432000 + 1506203091) at time zone 'utc',
-										rw.earned_epoch epoch_no,
-										null hash,
-										'REWARD_'||rw."type" "TYPE",
-										0 "OUT",
-										0 "IN",
-										0 "WITHDRAWN",
-										rw.amount "REWARDS"
-									from reward rw
-									join stake_address sa on sa.id=rw.addr_id
-									where sa."view" = ?
-						) movings
-						group by "timestamp", txId
-						order by "timestamp" desc, txId desc
-						""",
+        select
+        	"time" "timestamp",
+        	min("epoch_no") epoch,
+        	min(encode(hash, 'hex')) tx_hash,
+        	sum("WITHDRAWN") withdrawn,
+        	sum("REWARDS") rewards,
+        	sum("OUT") "OUT",
+        	sum("IN") "IN",
+        	(sum("IN")-sum("OUT")-sum("WITHDRAWN")+sum("REWARDS")) "change",
+        	sum(sum("IN")-sum("OUT")-sum("WITHDRAWN")+sum("REWARDS")) over (order by min("time") asc, txId asc rows between unbounded preceding and current row),
+        	string_agg(distinct "TYPE", ',') operations
+        	from (
+        			-- normal input
+        			select
+        				t2.id txId,
+        				b2.time,
+        				b2.epoch_no,
+        				t2.hash,
+        				'IN' "TYPE",
+        				0 "OUT",
+        				to2.value "IN",
+        				0 "WITHDRAWN",
+        				0 "REWARDS"
+        			from tx_out to2
+        			join tx t2 on t2.id=to2.tx_id
+        			join block b2 on b2.id=t2.block_id
+        			join stake_address sa on sa.id=to2.stake_address_id
+        			where sa."view" = ?
+        			union all
+        			-- normal output
+        			select
+        				t2.id txId,
+        				b2.time,
+        				b2.epoch_no,
+        				t2.hash,
+        				'OUT' "TYPE",
+        				to2.value "OUT",
+        				0 "IN",
+        				0 "WITHDRAWN",
+        				0 "REWARDS"
+        			from tx_out to2
+        			join tx t2 on t2.id=to2.consumed_by_tx_id
+        			join block b2 on b2.id=t2.block_id
+        			join stake_address sa on sa.id=to2.stake_address_id
+        			where sa."view" = ?
+        			union all
+        			-- withdrawn
+        			select
+        				t2.id txId,
+        				b2.time,
+        				b2.epoch_no,
+        				t2.hash,
+        				'WITHDRAW' "TYPE",
+        				0 "OUT",
+        				0 "IN",
+        				wi.amount "WITHDRAWN",
+        				0 "REWARDS"
+        			from withdrawal wi
+        			join tx t2 on t2.id=wi.tx_id
+        			join block b2 on b2.id=t2.block_id
+        			join stake_address sa on sa.id=wi.addr_id
+        			where sa."view" = ?
+        			union all
+        			-- generated reward
+        			select
+        				0 "txId",
+        				-- start of the epoch, calculated: "epoch" is a view that aggregates the current epoch's blocks on every lookup
+        				TO_TIMESTAMP(rw.earned_epoch * 432000 + 1506203091) at time zone 'utc',
+        				rw.earned_epoch epoch_no,
+        				null hash,
+        				'REWARD_'||rw."type" "TYPE",
+        				0 "OUT",
+        				0 "IN",
+        				0 "WITHDRAWN",
+        				rw.amount "REWARDS"
+        			from reward rw
+        			join stake_address sa on sa.id=rw.addr_id
+        			where sa."view" = ?
+        ) movings
+        group by "timestamp", txId
+        order by "timestamp" desc, txId desc
+        """,
         accountStatementRowMapper,
         stakeAddress,
         stakeAddress,
@@ -1551,7 +1551,9 @@ public class CardanoDbSyncService {
     return text(node);
   }
 
-  /** The text of a value; an object or array has none (Jackson 3 would throw instead of giving ""). */
+  /**
+   * The text of a value; an object or array has none (Jackson 3 would throw instead of giving "").
+   */
   private static String text(JsonNode node) {
     return node.isValueNode() ? node.asString() : "";
   }

@@ -1,7 +1,5 @@
 package de.peterspace.cardanodbsyncapi.service;
 
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
 import de.peterspace.cardanodbsyncapi.dto.ProtocolParams;
 import de.peterspace.cardanodbsyncapi.dto.ScriptOutput;
 import java.util.List;
@@ -11,8 +9,12 @@ import org.apache.commons.codec.binary.Hex;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
-/** What a page needs to work with a Plutus contract: the outputs at its address and the cost model. */
+/**
+ * What a page needs to work with a Plutus contract: the outputs at its address and the cost model.
+ */
 @Service
 @RequiredArgsConstructor
 public class ScriptService {
@@ -24,19 +26,19 @@ public class ScriptService {
   /** One row for the ADA and the datum of each chosen output, one row per token it holds. */
   private static final String ROWS =
       """
-			select tx.hash tx_hash, o."index" tx_index, null::bytea ma_policy_id, null::bytea ma_name,
-				o.value, d.bytes datum, o.consumed_by_tx_id is not null spent
-			from chosen o
-			join tx on tx.id = o.tx_id
-			left join datum d on d.id = o.inline_datum_id
-			union all
-			select tx.hash, o."index", ma."policy", ma."name", mto.quantity, null, o.consumed_by_tx_id is not null
-			from chosen o
-			join tx on tx.id = o.tx_id
-			join ma_tx_out mto on mto.tx_out_id = o.id
-			join multi_asset ma on ma.id = mto.ident
-			order by tx_hash, tx_index
-			""";
+      select tx.hash tx_hash, o."index" tx_index, null::bytea ma_policy_id, null::bytea ma_name,
+      	o.value, d.bytes datum, o.consumed_by_tx_id is not null spent
+      from chosen o
+      join tx on tx.id = o.tx_id
+      left join datum d on d.id = o.inline_datum_id
+      union all
+      select tx.hash, o."index", ma."policy", ma."name", mto.quantity, null, o.consumed_by_tx_id is not null
+      from chosen o
+      join tx on tx.id = o.tx_id
+      join ma_tx_out mto on mto.tx_out_id = o.id
+      join multi_asset ma on ma.id = mto.ident
+      order by tx_hash, tx_index
+      """;
 
   private static final RowMapper<ScriptOutput> MAPPER =
       (rs, rowNum) ->
@@ -64,21 +66,21 @@ public class ScriptService {
     byte[] prefix = Hex.decodeHex(namePrefix);
     return jdbcTemplate.query(
         """
-				with chosen as (
-					select txo.id, txo.tx_id, txo."index", txo.value, txo.inline_datum_id, txo.consumed_by_tx_id
-					from tx_out txo
-					where txo.address_id in (select a.id from address a where a.payment_cred = ?)
-						and txo.consumed_by_tx_id is null
-						and exists (
-							select 1
-							from ma_tx_out mto
-							join multi_asset ma on ma.id = mto.ident
-							where mto.tx_out_id = txo.id
-								and ma."policy" = ?
-								and substring(ma."name" from 1 for ?) = ?
-						)
-				)
-				"""
+        with chosen as (
+        	select txo.id, txo.tx_id, txo."index", txo.value, txo.inline_datum_id, txo.consumed_by_tx_id
+        	from tx_out txo
+        	where txo.address_id in (select a.id from address a where a.payment_cred = ?)
+        		and txo.consumed_by_tx_id is null
+        		and exists (
+        			select 1
+        			from ma_tx_out mto
+        			join multi_asset ma on ma.id = mto.ident
+        			where mto.tx_out_id = txo.id
+        				and ma."policy" = ?
+        				and substring(ma."name" from 1 for ?) = ?
+        		)
+        )
+        """
             + ROWS,
         MAPPER,
         script,
@@ -95,17 +97,17 @@ public class ScriptService {
     byte[] script = Hex.decodeHex(scriptHash);
     return jdbcTemplate.query(
         """
-				-- materialized: left to itself the planner walks tx_out in the order of tx_id to find the
-				-- first match, which takes minutes for a script with few outputs
-				with mine as materialized (
-					select txo.id, txo.tx_id, txo."index", txo.value, txo.inline_datum_id, txo.consumed_by_tx_id
-					from tx_out txo
-					where txo.address_id in (select a.id from address a where a.payment_cred = ?)
-				),
-				chosen as (
-					select * from mine where tx_id = (select min(tx_id) from mine)
-				)
-				"""
+        -- materialized: left to itself the planner walks tx_out in the order of tx_id to find the
+        -- first match, which takes minutes for a script with few outputs
+        with mine as materialized (
+        	select txo.id, txo.tx_id, txo."index", txo.value, txo.inline_datum_id, txo.consumed_by_tx_id
+        	from tx_out txo
+        	where txo.address_id in (select a.id from address a where a.payment_cred = ?)
+        ),
+        chosen as (
+        	select * from mine where tx_id = (select min(tx_id) from mine)
+        )
+        """
             + ROWS,
         MAPPER,
         script);
@@ -123,12 +125,12 @@ public class ScriptService {
     byte[] prefix = Hex.decodeHex(namePrefix);
     return jdbcTemplate.query(
         """
-				select ma."name"
-				from multi_asset ma
-				where ma."policy" = ? and substring(ma."name" from 1 for ?) = ?
-				order by ma."name"
-				limit ?
-				""",
+        select ma."name"
+        from multi_asset ma
+        where ma."policy" = ? and substring(ma."name" from 1 for ?) = ?
+        order by ma."name"
+        limit ?
+        """,
         (rs, rowNum) -> Hex.encodeHexString(rs.getBytes("name")),
         Hex.decodeHex(scriptHash),
         prefix.length,
@@ -143,14 +145,14 @@ public class ScriptService {
   public ProtocolParams getProtocolParams() {
     return jdbcTemplate.queryForObject(
         """
-				select ep.epoch_no, ep.min_fee_a, ep.min_fee_b, ep.key_deposit, ep.pool_deposit,
-					ep.coins_per_utxo_size, ep.max_tx_size, ep.max_val_size, ep.price_mem, ep.price_step,
-					ep.max_tx_ex_mem, ep.max_tx_ex_steps, ep.min_fee_ref_script_cost_per_byte,
-					ep.collateral_percent, ep.max_collateral_inputs
-				from epoch_param ep
-				order by ep.epoch_no desc
-				limit 1
-				""",
+        select ep.epoch_no, ep.min_fee_a, ep.min_fee_b, ep.key_deposit, ep.pool_deposit,
+        	ep.coins_per_utxo_size, ep.max_tx_size, ep.max_val_size, ep.price_mem, ep.price_step,
+        	ep.max_tx_ex_mem, ep.max_tx_ex_steps, ep.min_fee_ref_script_cost_per_byte,
+        	ep.collateral_percent, ep.max_collateral_inputs
+        from epoch_param ep
+        order by ep.epoch_no desc
+        limit 1
+        """,
         (rs, rowNum) ->
             new ProtocolParams(
                 rs.getInt("epoch_no"),
@@ -170,19 +172,24 @@ public class ScriptService {
                 rs.getInt("max_collateral_inputs")));
   }
 
-  /** The Plutus V3 cost model of the current epoch, which a transaction that runs a script commits to. */
+  /**
+   * The Plutus V3 cost model of the current epoch, which a transaction that runs a script commits
+   * to.
+   */
   public List<Long> getPlutusV3CostModel() throws Exception {
     String costs =
         jdbcTemplate.queryForObject(
             """
-						select cm.costs -> 'PlutusV3'
-						from epoch_param ep
-						join cost_model cm on cm.id = ep.cost_model_id
-						order by ep.epoch_no desc
-						limit 1
-						""",
+            select cm.costs -> 'PlutusV3'
+            from epoch_param ep
+            join cost_model cm on cm.id = ep.cost_model_id
+            order by ep.epoch_no desc
+            limit 1
+            """,
             String.class);
     // a chain that has not reached the Conway era yet has no such model
-    return costs == null ? List.of() : OBJECT_MAPPER.readValue(costs, new TypeReference<List<Long>>() {});
+    return costs == null
+        ? List.of()
+        : OBJECT_MAPPER.readValue(costs, new TypeReference<List<Long>>() {});
   }
 }
