@@ -33,3 +33,5 @@ build/
 .vscode/
 
 /application.yml
+# database credentials for development, read by application.yml
+.env

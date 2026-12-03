@@ -19,7 +19,6 @@
     <properties>
         <java.version>25</java.version>
         <springdoc.version>3.2.1</springdoc.version>
-        <bucket4j-spring-boot-starter.version>0.14.0</bucket4j-spring-boot-starter.version>
         <spotless-maven-plugin.version>3.12.0</spotless-maven-plugin.version>
     </properties>
 
@@ -41,16 +40,7 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-jdbc</artifactId>
         </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-aspectj</artifactId>
-        </dependency>
         <!-- cache -->
-        <dependency>
-            <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
-            <artifactId>bucket4j-spring-boot-starter</artifactId>
-            <version>${bucket4j-spring-boot-starter.version}</version>
-        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-cache</artifactId>
@@ -79,10 +69,6 @@
             <version>${springdoc.version}</version>
         </dependency>
         <dependency>
-            <groupId>commons-codec</groupId>
-            <artifactId>commons-codec</artifactId>
-        </dependency>
-        <dependency>
             <groupId>de.peterspace.cardano</groupId>
             <artifactId>cardano-java-lib</artifactId>
             <version>0.0.1-SNAPSHOT</version>
@@ -98,13 +84,6 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
-            <!-- exclude junit 4 -->
-            <exclusions>
-                <exclusion>
-                    <groupId>org.junit.vintage</groupId>
-                    <artifactId>junit-vintage-engine</artifactId>
-                </exclusion>
-            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -156,7 +135,7 @@
                     </java>
                     <yaml>
                         <includes>
-                            <include>src/main/resources/**/*.yaml</include>
+                            <include>src/**/resources/**/*.yml</include>
                         </includes>
                         <prettier />
                     </yaml>

@@ -5,10 +5,9 @@ spring:
   task:
     scheduling:
       enabled: false
+  config:
+    import: optional:file:.env[.properties]
   datasource:
-    url: jdbc:postgresql://host.docker.internal:7001/cardanochain
-    username: peter
-    password: ""
-
-bucket4j:
-  enabled: false
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://host.docker.internal:7001/cardanochain}
+    username: ${SPRING_DATASOURCE_USERNAME:peter}
+    password: ${SPRING_DATASOURCE_PASSWORD:}

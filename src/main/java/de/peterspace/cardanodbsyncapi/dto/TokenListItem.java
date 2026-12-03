@@ -11,7 +11,12 @@ public class TokenListItem {
   @NotNull String maName;
   @NotNull String maFingerprint;
   @NotNull long quantity;
-  @NotNull String name;
-  @NotNull String image;
+
+  /** Null for a token whose metadata has no name and whose asset name is not text. */
+  String name;
+
+  /** Null for a token whose metadata has no image. */
+  String image;
+
   Integer cip;
 }

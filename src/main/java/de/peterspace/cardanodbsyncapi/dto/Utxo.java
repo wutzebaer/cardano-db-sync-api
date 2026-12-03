@@ -11,5 +11,7 @@ public class Utxo {
   String maName;
   @NotNull long value;
   @NotNull String owningAddress;
-  @NotNull String sourceAddress;
+
+  /** An address the transaction of the output spent from, null if none is known. */
+  String sourceAddress;
 }

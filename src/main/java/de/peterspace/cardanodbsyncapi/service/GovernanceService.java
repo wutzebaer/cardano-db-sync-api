@@ -4,12 +4,13 @@ import de.peterspace.cardanodbsyncapi.dto.DRepInfo;
 import de.peterspace.cardanodbsyncapi.dto.GovAction;
 import de.peterspace.cardanodbsyncapi.dto.GovernanceOverview;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
 /** Governance actions and how DReps, pools and the committee voted on them. */
-@Component
+@Service
 @RequiredArgsConstructor
 public class GovernanceService {
 
@@ -19,6 +20,7 @@ public class GovernanceService {
   private static final int MAX_ACTIONS = 60;
 
   private final JdbcTemplate jdbcTemplate;
+  private final ChainService chainService;
 
   private Long idOf(String table, String view) {
     if (view == null || view.isBlank()) {
@@ -99,14 +101,11 @@ public class GovernanceService {
    * are reported per action, each may be null.
    */
   public GovernanceOverview getOverview(String drepId, String poolHash) {
-    int epoch = jdbcTemplate.queryForObject("select max(epoch_no) from block", Integer.class);
+    int epoch = chainService.currentEpoch();
     // -1 matches no voter, so the query is the same with and without a DRep or pool
-    long drep =
-        drepId == null ? -1 : java.util.Objects.requireNonNullElse(idOf("drep_hash", drepId), -1L);
+    long drep = drepId == null ? -1 : Objects.requireNonNullElse(idOf("drep_hash", drepId), -1L);
     long pool =
-        poolHash == null
-            ? -1
-            : java.util.Objects.requireNonNullElse(idOf("pool_hash", poolHash), -1L);
+        poolHash == null ? -1 : Objects.requireNonNullElse(idOf("pool_hash", poolHash), -1L);
 
     List<String> names =
         drep < 0

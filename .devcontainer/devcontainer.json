@@ -34,8 +34,5 @@
     "ghcr.io/devcontainers/features/docker-in-docker:4": {},
     "ghcr.io/devcontainers-extra/features/mvnd-sdkman:2": {}
   },
-  "containerEnv": {
-    "TESTCONTAINERS_HOST_OVERRIDE": "host.docker.internal"
-  },
   "postCreateCommand": "find . -name \"*.sh\" -exec chmod +x {} \\; -exec git update-index --chmod=+x {} \\; && .devcontainer/post-create.sh"
 }

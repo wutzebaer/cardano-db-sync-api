@@ -2,10 +2,9 @@ package de.peterspace.cardanodbsyncapi.service;
 
 import de.peterspace.cardanodbsyncapi.dto.ProtocolParams;
 import de.peterspace.cardanodbsyncapi.dto.ScriptOutput;
+import de.peterspace.cardanodbsyncapi.util.HexBytes;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.apache.commons.codec.DecoderException;
-import org.apache.commons.codec.binary.Hex;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
@@ -43,27 +42,22 @@ public class ScriptService {
   private static final RowMapper<ScriptOutput> MAPPER =
       (rs, rowNum) ->
           new ScriptOutput(
-              Hex.encodeHexString(rs.getBytes("tx_hash")),
+              HexBytes.encode(rs.getBytes("tx_hash")),
               rs.getInt("tx_index"),
-              hex(rs.getBytes("ma_policy_id")),
-              hex(rs.getBytes("ma_name")),
+              HexBytes.encode(rs.getBytes("ma_policy_id")),
+              HexBytes.encode(rs.getBytes("ma_name")),
               rs.getLong("value"),
-              hex(rs.getBytes("datum")),
+              HexBytes.encode(rs.getBytes("datum")),
               rs.getBoolean("spent"));
-
-  private static String hex(byte[] bytes) {
-    return bytes == null ? null : Hex.encodeHexString(bytes);
-  }
 
   /**
    * The unspent outputs at a script that hold a token of the script's own policy whose name starts
    * with the prefix. A contract marks its outputs with such tokens, and whatever else was sent to
    * its address is of no interest (and can be a lot).
    */
-  public List<ScriptOutput> getOutputs(String scriptHash, String namePrefix)
-      throws DecoderException {
-    byte[] script = Hex.decodeHex(scriptHash);
-    byte[] prefix = Hex.decodeHex(namePrefix);
+  public List<ScriptOutput> getOutputs(String scriptHash, String namePrefix) {
+    byte[] script = HexBytes.decode(scriptHash);
+    byte[] prefix = HexBytes.decode(namePrefix);
     return jdbcTemplate.query(
         """
         with chosen as (
@@ -93,8 +87,8 @@ public class ScriptService {
    * The outputs the first transaction that ever paid to the script put there, spent or not. A
    * contract that is set up by one transaction can be read from them after its outputs are gone.
    */
-  public List<ScriptOutput> getFirstOutputs(String scriptHash) throws DecoderException {
-    byte[] script = Hex.decodeHex(scriptHash);
+  public List<ScriptOutput> getFirstOutputs(String scriptHash) {
+    byte[] script = HexBytes.decode(scriptHash);
     return jdbcTemplate.query(
         """
         -- materialized: left to itself the planner walks tx_out in the order of tx_id to find the
@@ -121,8 +115,8 @@ public class ScriptService {
    * prefix, burned ones included. A contract that mints a token when it is sold can tell from them
    * what was sold, also after the outputs that kept track of it are gone.
    */
-  public List<String> getMintedNames(String scriptHash, String namePrefix) throws DecoderException {
-    byte[] prefix = Hex.decodeHex(namePrefix);
+  public List<String> getMintedNames(String scriptHash, String namePrefix) {
+    byte[] prefix = HexBytes.decode(namePrefix);
     return jdbcTemplate.query(
         """
         select ma."name"
@@ -131,8 +125,8 @@ public class ScriptService {
         order by ma."name"
         limit ?
         """,
-        (rs, rowNum) -> Hex.encodeHexString(rs.getBytes("name")),
-        Hex.decodeHex(scriptHash),
+        (rs, rowNum) -> HexBytes.encode(rs.getBytes("name")),
+        HexBytes.decode(scriptHash),
         prefix.length,
         prefix,
         MAX_MINTED_NAMES);
@@ -176,7 +170,7 @@ public class ScriptService {
    * The Plutus V3 cost model of the current epoch, which a transaction that runs a script commits
    * to.
    */
-  public List<Long> getPlutusV3CostModel() throws Exception {
+  public List<Long> getPlutusV3CostModel() {
     String costs =
         jdbcTemplate.queryForObject(
             """

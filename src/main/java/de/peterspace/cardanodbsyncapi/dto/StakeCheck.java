@@ -26,4 +26,10 @@ public class StakeCheck {
 
   /** Null if the stake address is not delegated to a pool. */
   PoolCheck pool;
+
+  /**
+   * Lovelace of all rewards the stake address earned with its current pool, deposits that were
+   * refunded not counted. 0 without a pool.
+   */
+  @NotNull long poolRewards;
 }

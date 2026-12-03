@@ -31,29 +31,18 @@ spring:
       pool:
         size: 5
   jackson:
-    mapper:
-      default-view-inclusion: true
     serialization:
       indent-output: true
+  # where the database of db-sync is: from the environment, or for development from a file .env
+  # in the working directory, which is not in git
+  config:
+    import: optional:file:.env[.properties]
   datasource:
-    url: jdbc:postgresql://localhost/cardanochain
-    username: peter
-    password: ""
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost/cardanochain}
+    username: ${SPRING_DATASOURCE_USERNAME:peter}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
 
 springdoc:
   default-produces-media-type: application/json
   swagger-ui:
     use-root-path: true
-
-bucket4j:
-  enabled: false
-  filters:
-    - cache-name: buckets
-      rate-limits:
-        - cache-key: '"getRemoteAddr()"'
-          execute-predicates:
-            - PATH=/**
-          bandwidths:
-            - capacity: 5000
-              time: 1
-              unit: minutes

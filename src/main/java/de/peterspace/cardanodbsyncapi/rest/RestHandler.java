@@ -29,17 +29,20 @@ import de.peterspace.cardanodbsyncapi.dto.TokenListItem;
 import de.peterspace.cardanodbsyncapi.dto.TxOut;
 import de.peterspace.cardanodbsyncapi.dto.Utxo;
 import de.peterspace.cardanodbsyncapi.dto.WalletHandle;
-import de.peterspace.cardanodbsyncapi.service.CardanoDbSyncService;
+import de.peterspace.cardanodbsyncapi.service.AddressService;
+import de.peterspace.cardanodbsyncapi.service.ChainService;
 import de.peterspace.cardanodbsyncapi.service.GovernanceService;
+import de.peterspace.cardanodbsyncapi.service.HandleService;
+import de.peterspace.cardanodbsyncapi.service.MinswapService;
+import de.peterspace.cardanodbsyncapi.service.PoolService;
 import de.peterspace.cardanodbsyncapi.service.ScriptService;
 import de.peterspace.cardanodbsyncapi.service.StakeCheckService;
+import de.peterspace.cardanodbsyncapi.service.TokenService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.apache.commons.codec.DecoderException;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -63,10 +66,15 @@ public class RestHandler {
       "89267e9a35153a419e1b8ffa23e511ac39ea4e3b00452e9d500f2982";
   private static final String SAMPLE_ASSET_NAME = "436176616c6965724b696e67436861726c6573";
   private static final String SAMPLE_FINGERPRINT = "asset1r9v95ujk83kx90lr3g8cd0uqu5de3kqjptp7sm";
-  private static final int MAX_RETURN_ADDRESSES = 10000;
+  private static final int MAX_STAKE_ADDRESSES = 10000;
   private static final String SAMPLE_POOL_ID =
       "pool180fejev4xgwe2y53ky0pxvgxr3wcvkweu6feq5mdljfzcsmtg6u";
-  private final CardanoDbSyncService cardanoDbSyncService;
+  private final AddressService addressService;
+  private final TokenService tokenService;
+  private final HandleService handleService;
+  private final PoolService poolService;
+  private final ChainService chainService;
+  private final MinswapService minswapService;
   private final StakeCheckService stakeCheckService;
   private final GovernanceService governanceService;
   private final ScriptService scriptService;
@@ -79,8 +87,7 @@ public class RestHandler {
   public List<ScriptOutput> getScriptOutputs(
       @Parameter(example = SAMPLE_POLICY_ID) @PathVariable String scriptHash,
       @Parameter(description = "Start of the token name as hex", example = "677270") @RequestParam
-          String namePrefix)
-      throws DecoderException {
+          String namePrefix) {
     return scriptService.getOutputs(scriptHash, namePrefix);
   }
 
@@ -90,8 +97,7 @@ public class RestHandler {
   @GetMapping(value = "/script/{scriptHash}/firstOutputs")
   @Cacheable("getScriptFirstOutputs")
   public List<ScriptOutput> getScriptFirstOutputs(
-      @Parameter(example = SAMPLE_POLICY_ID) @PathVariable String scriptHash)
-      throws DecoderException {
+      @Parameter(example = SAMPLE_POLICY_ID) @PathVariable String scriptHash) {
     return scriptService.getFirstOutputs(scriptHash);
   }
 
@@ -103,8 +109,7 @@ public class RestHandler {
   public List<String> getScriptMintedNames(
       @Parameter(example = SAMPLE_POLICY_ID) @PathVariable String scriptHash,
       @Parameter(description = "Start of the token name as hex", example = "000de140") @RequestParam
-          String namePrefix)
-      throws DecoderException {
+          String namePrefix) {
     return scriptService.getMintedNames(scriptHash, namePrefix);
   }
 
@@ -119,7 +124,7 @@ public class RestHandler {
   @Operation(summary = "The Plutus V3 cost model of the current epoch")
   @GetMapping(value = "/costModel/plutusV3")
   @Cacheable("getPlutusV3CostModel")
-  public List<Long> getPlutusV3CostModel() throws Exception {
+  public List<Long> getPlutusV3CostModel() {
     return scriptService.getPlutusV3CostModel();
   }
 
@@ -171,7 +176,7 @@ public class RestHandler {
   @Cacheable("getPoolOwners")
   public List<String> getPoolOwners(
       @Parameter(example = SAMPLE_POOL_ID) @PathVariable String poolHash) {
-    return stakeCheckService.getPoolOwners(poolHash);
+    return poolService.getPoolOwners(poolHash);
   }
 
   @Operation(
@@ -180,7 +185,7 @@ public class RestHandler {
   @Cacheable("getPoolCheck")
   public PoolCheck getPoolCheck(
       @Parameter(example = SAMPLE_POOL_ID) @PathVariable String poolHash) {
-    return stakeCheckService.getPoolCheck(poolHash);
+    return poolService.getPoolCheck(poolHash);
   }
 
   @Operation(
@@ -190,7 +195,7 @@ public class RestHandler {
   @Cacheable("getPoolPerformance")
   public PoolPerformance getPoolPerformance(
       @Parameter(example = SAMPLE_POOL_ID) @PathVariable String poolHash) {
-    return stakeCheckService.getPoolPerformance(poolHash);
+    return poolService.getPoolPerformance(poolHash);
   }
 
   @Operation(
@@ -201,7 +206,7 @@ public class RestHandler {
   public PoolEpoch getPoolEpoch(
       @Parameter(example = SAMPLE_POOL_ID) @PathVariable String poolHash,
       @Parameter(example = "668") @PathVariable int epoch) {
-    return stakeCheckService.getPoolEpoch(poolHash, epoch);
+    return poolService.getPoolEpoch(poolHash, epoch);
   }
 
   @Operation(
@@ -210,7 +215,7 @@ public class RestHandler {
   @GetMapping(value = "/block/from/{slot}")
   @Cacheable("getBlockFrom")
   public SlotBlock getBlockFrom(@Parameter(example = "175000000") @PathVariable long slot) {
-    return stakeCheckService.getBlockFrom(slot);
+    return chainService.getBlockFrom(slot);
   }
 
   @Operation(
@@ -220,7 +225,7 @@ public class RestHandler {
   @Cacheable("getPoolLatestBlock")
   public PoolBlock getPoolLatestBlock(
       @Parameter(example = SAMPLE_POOL_ID) @PathVariable String poolHash) {
-    return stakeCheckService.getPoolLatestBlock(poolHash);
+    return poolService.getPoolLatestBlock(poolHash);
   }
 
   @Operation(
@@ -231,7 +236,7 @@ public class RestHandler {
   public PoolEpochFacts getPoolEpochFacts(
       @Parameter(example = SAMPLE_POOL_ID) @PathVariable String poolHash,
       @Parameter(example = "668") @PathVariable int epoch) {
-    return stakeCheckService.getPoolEpochFacts(poolHash, epoch);
+    return poolService.getPoolEpochFacts(poolHash, epoch);
   }
 
   @Operation(
@@ -240,24 +245,24 @@ public class RestHandler {
   @GetMapping(value = "/poolAlternatives")
   @Cacheable("getPoolAlternatives")
   public List<PoolCheck> getPoolAlternatives() {
-    return stakeCheckService.getPoolAlternatives();
+    return poolService.getPoolAlternatives();
   }
 
-  @Operation(summary = "Get infos where address is staked to")
+  @Operation(summary = "Deprecated, use stakeCheck: pool and stake of a stake address")
+  @Deprecated
   @GetMapping(value = "/{stakeAddress}/stakeInfo")
   @Cacheable("getStakeInfo")
   public StakeInfo getStakeInfo(
       @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String stakeAddress) {
-    return cardanoDbSyncService.getStakeInfo(stakeAddress);
+    return stakeCheckService.getStakeInfo(stakeAddress);
   }
 
   @Operation(summary = "Find utxos of given address or stakeAddress including multi assets")
   @GetMapping(value = "/{address}/utxos")
   @Cacheable(value = "getUtxos", sync = true)
   public List<Utxo> getUtxos(
-      @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String address)
-      throws DecoderException {
-    return cardanoDbSyncService.getUtxos(address);
+      @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String address) {
+    return addressService.getUtxos(address);
   }
 
   @Operation(
@@ -267,7 +272,7 @@ public class RestHandler {
   @Cacheable("getReturnAddress")
   public ReturnAddress getReturnAddress(
       @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String stakeAddress) {
-    return cardanoDbSyncService.getReturnAddress(stakeAddress);
+    return addressService.getReturnAddress(stakeAddress);
   }
 
   @Operation(
@@ -275,12 +280,8 @@ public class RestHandler {
           "Find the first known address for many stake addresses at once, unknown stake addresses are omitted")
   @PostMapping(value = "/returnAddresses")
   public List<StakeReturnAddress> getReturnAddresses(@RequestBody List<String> stakeAddresses) {
-    if (stakeAddresses.size() > MAX_RETURN_ADDRESSES) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST,
-          "At most " + MAX_RETURN_ADDRESSES + " stake addresses per request");
-    }
-    return cardanoDbSyncService.getReturnAddresses(stakeAddresses);
+    requireFewEnough(stakeAddresses);
+    return addressService.getReturnAddresses(stakeAddresses);
   }
 
   @Operation(summary = "Find stakeAddress of address")
@@ -288,7 +289,7 @@ public class RestHandler {
   @Cacheable("getStakeAddress")
   public StakeAddress getStakeAddress(
       @Parameter(example = SAMPLE_ADDRESS) @PathVariable String address) {
-    return cardanoDbSyncService.getStakeAddress(address);
+    return addressService.getStakeAddress(address);
   }
 
   @Operation(summary = "Find stakeAddress by stakeAddressHash")
@@ -297,57 +298,56 @@ public class RestHandler {
   public StakeAddress getStakeAddressByHash(
       @Parameter(example = "e1ddbe7a587e6bdd2674bf53fc093226bbd43af035f4ea07d781167966")
           @PathVariable
-          String stakeAddressHash)
-      throws DecoderException {
-    return cardanoDbSyncService.getStakeAddressByHash(stakeAddressHash);
+          String stakeAddressHash) {
+    return addressService.getStakeAddressByHash(stakeAddressHash);
   }
 
   @Operation(summary = "Find stakeAddressHash by stakeAddress")
   @GetMapping(value = "/stakeHash/{stakeAddress}")
   @Cacheable("getStakeHashByAddress")
   public StakeAddress getStakeHashByAddress(
-      @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String stakeAddress)
-      throws DecoderException {
-    return cardanoDbSyncService.getStakeHashByAddress(stakeAddress);
+      @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String stakeAddress) {
+    return addressService.getStakeHashByAddress(stakeAddress);
   }
 
-  @Operation(summary = "getTokenFeed")
+  @Operation(
+      summary =
+          "Tokens with metadata in the order they were minted, the latest first, 100 at most. With afterMintid only newer mints, with beforeMintid only older ones")
   @GetMapping(value = "/tokenFeed")
   @Cacheable("getTokenFeed")
   public List<TokenListItem> getTokenFeed(
       @RequestParam(required = false) Long afterMintid,
       @RequestParam(required = false) Long beforeMintid) {
-    return cardanoDbSyncService.getTokenFeed(afterMintid, beforeMintid);
+    return tokenService.getTokenFeed(afterMintid, beforeMintid);
   }
 
-  @Operation(summary = "getTokenSearch")
+  @Operation(
+      summary =
+          "Tokens of a policy (policy id), one token (policyId.assetNameHex or its fingerprint) or a handle ($name), ordered by policy and name, 100 per page. after continues behind the token given as policyId.assetNameHex")
   @GetMapping(value = "/tokenSearch")
   @Cacheable("getTokenSearch")
   public List<TokenListItem> getTokenSearch(
       @Parameter(example = "$petergrossmann") @RequestParam String filter,
       @Parameter(example = SAMPLE_POLICY_ID + "." + SAMPLE_ASSET_NAME)
           @RequestParam(required = false)
-          String after)
-      throws DecoderException {
-    return cardanoDbSyncService.getTokenSearch(filter, after);
+          String after) {
+    return tokenService.getTokenSearch(filter, after);
   }
 
-  @Operation(summary = "getAddressTokenList")
+  @Operation(summary = "Tokens an address or stake address holds, with their metadata")
   @GetMapping(value = "/{address}/token")
   @Cacheable("getAddressTokenList")
   public List<TokenListItem> getAddressTokenList(
-      @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String address)
-      throws DecoderException {
-    return cardanoDbSyncService.getAddressTokenList(address);
+      @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String address) {
+    return tokenService.getAddressTokenList(address);
   }
 
   @Operation(summary = "Get all transactions for an address or stakeAddress")
   @GetMapping(value = "/{address}/statement")
   @Cacheable("getStatement")
   public List<AccountStatementRow> getStatement(
-      @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String address)
-      throws DecoderException {
-    return cardanoDbSyncService.getStatement(address);
+      @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String address) {
+    return addressService.getStatement(address);
   }
 
   @Operation(
@@ -357,7 +357,7 @@ public class RestHandler {
   @Cacheable("getHandles")
   public List<WalletHandle> getHandles(
       @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String stakeAddress) {
-    return cardanoDbSyncService.getHandles(stakeAddress);
+    return handleService.getHandles(stakeAddress);
   }
 
   @Operation(
@@ -365,20 +365,16 @@ public class RestHandler {
           "Find one handle for many stake addresses at once, stake addresses without a handle are omitted")
   @PostMapping(value = "/handles")
   public List<StakeHandle> getHandlesOfStakeAddresses(@RequestBody List<String> stakeAddresses) {
-    if (stakeAddresses.size() > MAX_RETURN_ADDRESSES) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST,
-          "At most " + MAX_RETURN_ADDRESSES + " stake addresses per request");
-    }
-    return cardanoDbSyncService.getHandlesOfStakeAddresses(stakeAddresses);
+    requireFewEnough(stakeAddresses);
+    return handleService.getHandlesOfStakeAddresses(stakeAddresses);
   }
 
   @Operation(summary = "Get address for handle")
   @GetMapping(value = "/handles/{handle}")
   @Cacheable("getAddressByHandle")
   public StakeAddress getAddressByHandle(
-      @Parameter(example = "petergrossmann") @PathVariable String handle) throws DecoderException {
-    return cardanoDbSyncService.getAddressByHandle(handle);
+      @Parameter(example = "petergrossmann") @PathVariable String handle) {
+    return handleService.getAddressByHandle(handle);
   }
 
   @Operation(summary = "Get all minted tokens for a stakeAddress")
@@ -386,17 +382,18 @@ public class RestHandler {
   @Cacheable("getMints")
   public List<TokenDetails> getMints(
       @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String stakeAddress) {
-    return cardanoDbSyncService.getMints(stakeAddress);
+    return tokenService.getMints(stakeAddress);
   }
 
-  @Operation(summary = "getTokenDetails")
+  @Operation(
+      summary =
+          "Mint, metadata, policy script and supply of a token by policy id and asset name (hex). Empty for an unknown token")
   @GetMapping(value = {"/token/{policyId}/{assetName}"})
   @Cacheable("getTokenDetails")
   public TokenDetails getTokenDetails(
       @Parameter(example = SAMPLE_POLICY_ID) @PathVariable String policyId,
-      @Parameter(example = SAMPLE_ASSET_NAME) @PathVariable(required = false) String assetName)
-      throws DecoderException {
-    return cardanoDbSyncService.getTokenDetails(policyId, assetName);
+      @Parameter(example = SAMPLE_ASSET_NAME) @PathVariable String assetName) {
+    return tokenService.getTokenDetails(policyId, assetName);
   }
 
   @Operation(
@@ -408,27 +405,26 @@ public class RestHandler {
   @Cacheable("getTokenHolders")
   public List<TokenHolder> getTokenHolders(
       @Parameter(example = SAMPLE_POLICY_ID) @PathVariable String policyId,
-      @Parameter(example = SAMPLE_ASSET_NAME) @PathVariable(required = false) String assetName)
-      throws DecoderException {
-    return cardanoDbSyncService.getTokenHolders(policyId, assetName == null ? "" : assetName, 21);
+      @Parameter(example = SAMPLE_ASSET_NAME) @PathVariable(required = false) String assetName) {
+    return tokenService.getTokenHolders(policyId, assetName == null ? "" : assetName, 21);
   }
 
-  @Operation(summary = "getTokenDetailsByFingerprint")
+  @Operation(
+      summary =
+          "Mint, metadata, policy script and supply of a token by fingerprint. Empty for an unknown token")
   @GetMapping(value = {"/token/{fingerprint}/"})
   @Cacheable("getTokenDetails")
   public TokenDetails getTokenDetails(
-      @Parameter(example = SAMPLE_FINGERPRINT) @PathVariable String fingerprint)
-      throws DecoderException {
-    return cardanoDbSyncService.getTokenDetails(fingerprint);
+      @Parameter(example = SAMPLE_FINGERPRINT) @PathVariable String fingerprint) {
+    return tokenService.getTokenDetails(fingerprint);
   }
 
   @Operation(summary = "Get the CIP-27 royalties of a policy, empty if it defines none")
   @GetMapping(value = "/policy/{policyId}/royalties")
   @Cacheable("getPolicyRoyalties")
   public PolicyRoyalties getPolicyRoyalties(
-      @Parameter(example = SAMPLE_POLICY_ID) @PathVariable String policyId)
-      throws DecoderException {
-    return cardanoDbSyncService.getPolicyRoyalties(policyId);
+      @Parameter(example = SAMPLE_POLICY_ID) @PathVariable String policyId) {
+    return tokenService.getPolicyRoyalties(policyId);
   }
 
   @Operation(
@@ -436,35 +432,32 @@ public class RestHandler {
   @GetMapping(value = "/policy/{policyId}/collection")
   @Cacheable("getPolicyCollection")
   public PolicyCollection getPolicyCollection(
-      @Parameter(example = SAMPLE_POLICY_ID) @PathVariable String policyId)
-      throws DecoderException {
-    return cardanoDbSyncService.getPolicyCollection(policyId);
+      @Parameter(example = SAMPLE_POLICY_ID) @PathVariable String policyId) {
+    return tokenService.getPolicyCollection(policyId);
   }
 
-  @Operation(summary = "getPoolList")
+  @Operation(summary = "Every pool with the ticker of its latest metadata, ordered by ticker")
   @GetMapping(value = "/poolList")
   @Cacheable("getPoolList")
   public List<PoolInfo> getPoolList() {
-    return cardanoDbSyncService.getPoolList();
+    return poolService.getPoolList();
   }
 
-  @Operation(summary = "getEpochStake")
+  @Operation(summary = "Stake addresses delegated to a pool in an epoch with their stake")
   @GetMapping(value = "/epochStake/{poolHash}/{epoch}")
   @Cacheable("getEpochStake")
   public List<EpochStake> getEpochStake(
-      @Parameter(example = "pool180fejev4xgwe2y53ky0pxvgxr3wcvkweu6feq5mdljfzcsmtg6u") @PathVariable
-          String poolHash,
+      @Parameter(example = SAMPLE_POOL_ID) @PathVariable String poolHash,
       @Parameter(example = "432") @PathVariable int epoch) {
-    return cardanoDbSyncService.getEpochStake(poolHash, epoch);
+    return poolService.getEpochStake(poolHash, epoch);
   }
 
   @Operation(summary = "Get all token owners of a policyId, values get updated every hour")
   @GetMapping(value = "/policy/{policyId}/owners")
   @Cacheable("getOwners")
   public List<OwnerInfo> getOwners(
-      @Parameter(example = SAMPLE_POLICY_ID) @PathVariable String policyId)
-      throws DecoderException {
-    return cardanoDbSyncService.getOwners(policyId);
+      @Parameter(example = SAMPLE_POLICY_ID) @PathVariable String policyId) {
+    return tokenService.getOwners(policyId);
   }
 
   @Operation(summary = "Get json metadata of tx")
@@ -473,38 +466,35 @@ public class RestHandler {
   public String getTransactionMetadata(
       @Parameter(example = "a6ca444bd39cb51c7e997a9cead4a8071e2f7e5d1579ac4194b6aaaba923bc58")
           @PathVariable
-          String txId)
-      throws DataAccessException, DecoderException {
-    return cardanoDbSyncService.getTransactionMetadata(txId);
+          String txId) {
+    return chainService.getTransactionMetadata(txId);
   }
 
-  @Operation(summary = "Get ada outputs if tx")
+  @Operation(summary = "Get the outputs of a transaction with their ADA")
   @GetMapping(value = "/transaction/{txId}/outputs")
   @Cacheable("getTransactionOutputs")
   public List<TxOut> getTransactionOutputs(
       @Parameter(example = "a6ca444bd39cb51c7e997a9cead4a8071e2f7e5d1579ac4194b6aaaba923bc58")
           @PathVariable
-          String txId)
-      throws DataAccessException, DecoderException {
-    return cardanoDbSyncService.getTransactionOutputs(txId);
+          String txId) {
+    return chainService.getTransactionOutputs(txId);
   }
 
-  @Operation(summary = "Checks is a txid has been included in the chain")
+  @Operation(summary = "Whether a transaction is on the chain")
   @GetMapping(value = "/transaction/{txId}/confirmed")
   @Cacheable("isTransactionConfirmed")
   public Boolean isTransactionConfirmed(
       @Parameter(example = "a6ca444bd39cb51c7e997a9cead4a8071e2f7e5d1579ac4194b6aaaba923bc58")
           @PathVariable
-          String txId)
-      throws DataAccessException, DecoderException {
-    return cardanoDbSyncService.isTransactionConfirmed(txId);
+          String txId) {
+    return chainService.isTransactionConfirmed(txId);
   }
 
   @Operation(summary = "Returns current tip of db")
   @GetMapping(value = "/tip")
   @Cacheable("getTip")
   public Long getTip() {
-    return cardanoDbSyncService.getTip();
+    return chainService.getTip();
   }
 
   @Operation(summary = "Get minswap pools for token")
@@ -512,8 +502,18 @@ public class RestHandler {
   @Cacheable("getMinswapPools")
   public List<LiquidityPool> getMinswapPools(
       @Parameter(example = SAMPLE_POLICY_ID) @PathVariable String policyId,
-      @Parameter(example = SAMPLE_ASSET_NAME) @PathVariable String assetName)
-      throws DecoderException {
-    return cardanoDbSyncService.getMinswapPools(policyId, assetName);
+      @Parameter(example = SAMPLE_ASSET_NAME) @PathVariable String assetName) {
+    return minswapService.getMinswapPools(policyId, assetName);
+  }
+
+  /**
+   * Requests for many stake addresses at once are answered with one query, which has its limits.
+   */
+  private static void requireFewEnough(List<String> stakeAddresses) {
+    if (stakeAddresses.size() > MAX_STAKE_ADDRESSES) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "At most " + MAX_STAKE_ADDRESSES + " stake addresses per request");
+    }
   }
 }

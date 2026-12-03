@@ -385,6 +385,7 @@ class RestHandlerTest {
     mockMvc
         .perform(get("/{stakeAddress}/stakeCheck", SAMPLE_STAKE_ADDRESS))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.poolRewards", numberAtLeast(0)))
         .andExpect(jsonPath("$.stakeAddress", equalTo(SAMPLE_STAKE_ADDRESS)))
         .andExpect(jsonPath("$.currentEpoch", numberAtLeast(600)))
         .andExpect(jsonPath("$.balance", numberAtLeast(0)))

@@ -1,5 +1,3 @@
-version: "3.5"
-
 services:
   cardano-db-sync-api:
     image: wutzebaer/cardano-db-sync-api:latest
@@ -16,7 +14,7 @@ services:
       - spring.datasource.username=${SPRING_DATASOURCE_USERNAME}
       - spring.datasource.password=${SPRING_DATASOURCE_PASSWORD}
       - spring.datasource.url=${SPRING_DATASOURCE_URL}
-networks: 
-  default: 
-    external: 
-      name: cardano-tools-network
+networks:
+  default:
+    name: cardano-tools-network
+    external: true
