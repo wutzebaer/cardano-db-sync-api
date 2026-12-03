@@ -47,7 +47,7 @@ else
   # without Java on this machine Maven runs in a container; the volume keeps its downloads and has to
   # contain cardano-java-lib, which is on no public repository
   docker run --rm -v "$work/src":/src -v /var/run/docker.sock:/var/run/docker.sock -v api-release-m2:/root/.m2 \
-    -w /src maven:3.9-eclipse-temurin-25 mvn "${build[@]}"
+    -w /src maven:3.10-eclipse-temurin-25 mvn "${build[@]}"
   # the container wrote its build output as root
   docker run --rm -v "$work":/work alpine rm -rf /work/src
   rmdir "$work"

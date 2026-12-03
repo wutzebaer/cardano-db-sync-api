@@ -1,7 +1,7 @@
 package de.peterspace.cardanodbsyncapi.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import de.peterspace.cardanodbsyncapi.dto.ProtocolParams;
 import de.peterspace.cardanodbsyncapi.dto.ScriptOutput;
 import java.util.List;

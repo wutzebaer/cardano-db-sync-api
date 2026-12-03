@@ -1,13 +1,13 @@
 package de.peterspace.cardanodbsyncapi.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.databind.node.TextNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.StringNode;
 import de.peterspace.cardano.javalib.CardanoUtils;
 import de.peterspace.cardano.javalib.CardanoUtils.AddressType;
 import de.peterspace.cardanodbsyncapi.config.TrackExecutionTime;
@@ -1420,7 +1420,7 @@ public class CardanoDbSyncService {
         return objectMapper.readTree(cip25Json);
       }
       return null;
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException(e);
     }
   }
@@ -1454,16 +1454,16 @@ public class CardanoDbSyncService {
       return null;
     }
     if (data.has("bytes")) {
-      String hex = data.get("bytes").asText();
+      String hex = text(data.get("bytes"));
       try {
         String utf8 =
             StandardCharsets.UTF_8
                 .newDecoder()
                 .decode(ByteBuffer.wrap(Hex.decodeHex(hex)))
                 .toString();
-        return TextNode.valueOf(utf8);
+        return StringNode.valueOf(utf8);
       } catch (DecoderException | CharacterCodingException e) {
-        return TextNode.valueOf(hex);
+        return StringNode.valueOf(hex);
       }
     }
     if (data.has("int")) {
@@ -1487,7 +1487,7 @@ public class CardanoDbSyncService {
         if (convertedKey == null || !convertedKey.isValueNode()) {
           continue;
         }
-        object.set(convertedKey.asText(), fromPlutus(elem.get("v")));
+        object.set(text(convertedKey), fromPlutus(elem.get("v")));
       }
       return object;
     }
@@ -1544,11 +1544,16 @@ public class CardanoDbSyncService {
     if (node.isArray()) {
       StringBuilder joined = new StringBuilder();
       for (JsonNode part : node) {
-        joined.append(part.asText());
+        joined.append(text(part));
       }
       return joined.isEmpty() ? null : joined.toString();
     }
-    return node.asText(null);
+    return text(node);
+  }
+
+  /** The text of a value; an object or array has none (Jackson 3 would throw instead of giving ""). */
+  private static String text(JsonNode node) {
+    return node.isValueNode() ? node.asString() : "";
   }
 
   private String toHexString(byte[] bytes) {
