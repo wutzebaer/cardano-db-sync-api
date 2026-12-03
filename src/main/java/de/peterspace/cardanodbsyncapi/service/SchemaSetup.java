@@ -9,8 +9,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
- * Indexes, a function and materialized views this application adds to the database of db-sync, and
- * their hourly refresh.
+ * A function and materialized views this application adds to the database of db-sync, and their
+ * hourly refresh.
  */
 @Service
 @Slf4j
@@ -22,34 +22,10 @@ public class SchemaSetup {
 
   @PostConstruct
   public void init() {
-    // Koios, which runs on the same database, brings indexes on ma_tx_mint (ident, tx_id),
-    // ma_tx_out (ident) and redeemer (tx_id, purpose, index): they are not built a second time here
-
-    log.info("Creating index ct_idx_multi_asset_fingerprint");
-    jdbcTemplate.execute(
-        "CREATE INDEX IF NOT EXISTS ct_idx_multi_asset_fingerprint ON multi_asset USING btree (fingerprint);");
-
-    log.info("Creating index ct_tx_metadata_tx_id_key_index");
-    jdbcTemplate.execute(
-        "CREATE INDEX IF NOT EXISTS ct_tx_metadata_tx_id_key_index ON tx_metadata USING btree (tx_id, key);");
-
-    // db-sync keeps addresses in their own table (tx_out use_address_table, as Koios needs it):
-    // an output points to its address, the payment part is found there. db-sync indexes
-    // address.payment_cred and tx_out.address_id itself, this one only holds the unspent outputs
-    log.info("Creating index ct_idx_tx_out_unspent_address_id");
-    jdbcTemplate.execute(
-        "CREATE INDEX IF NOT EXISTS ct_idx_tx_out_unspent_address_id ON tx_out (address_id) WHERE consumed_by_tx_id IS NULL;");
-
-    log.info("Creating index ct_idx_tx_out_unspent_stake_address_id");
-    jdbcTemplate.execute(
-        "CREATE INDEX IF NOT EXISTS ct_idx_tx_out_unspent_stake_address_id ON tx_out (stake_address_id) WHERE consumed_by_tx_id IS NULL;");
-
-    log.info("Creating index ct_idx_epoch_stake_pool_id_epoch_no");
-    jdbcTemplate.execute(
-        "CREATE INDEX IF NOT EXISTS ct_idx_epoch_stake_pool_id_epoch_no ON epoch_stake (pool_id, epoch_no);");
-
-    log.info("Creating index ct_idx_pool_hash_view");
-    jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS ct_idx_pool_hash_view ON pool_hash (view);");
+    // Indexes on the tables of db-sync can only be created by their owner, the superuser. This
+    // application logs in without those rights: its indexes there are created by the service
+    // dbsync-api-role of the server (stacks/pool/cron/dbsync-api-role.sh in the repository pool).
+    // What follows belongs to this application and is owned by its database user
 
     log.info("Creating function ct_cip68_metadata");
     jdbcTemplate.execute(
