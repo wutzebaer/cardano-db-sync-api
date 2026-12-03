@@ -67,7 +67,7 @@ public class ScriptService {
 				with chosen as (
 					select txo.id, txo.tx_id, txo."index", txo.value, txo.inline_datum_id, txo.consumed_by_tx_id
 					from tx_out txo
-					where txo.payment_cred = ?
+					where txo.address_id in (select a.id from address a where a.payment_cred = ?)
 						and txo.consumed_by_tx_id is null
 						and exists (
 							select 1
@@ -100,7 +100,7 @@ public class ScriptService {
 				with mine as materialized (
 					select txo.id, txo.tx_id, txo."index", txo.value, txo.inline_datum_id, txo.consumed_by_tx_id
 					from tx_out txo
-					where txo.payment_cred = ?
+					where txo.address_id in (select a.id from address a where a.payment_cred = ?)
 				),
 				chosen as (
 					select * from mine where tx_id = (select min(tx_id) from mine)

@@ -59,6 +59,10 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @RequiredArgsConstructor
 public class CardanoDbSyncService {
+  /** Condition on an output whose address has the payment part given as the parameter. */
+  private static final String PAYMENT_CRED_MATCHES =
+      "txo.address_id in (select a.id from address a where a.payment_cred=?) ";
+
   private final JdbcTemplate jdbcTemplate;
   private final ObjectMapper objectMapper = JsonMapper.builder().build();
   private byte[] handlePolicyBytes;
@@ -83,9 +87,12 @@ public class CardanoDbSyncService {
     jdbcTemplate.execute(
         "CREATE INDEX IF NOT EXISTS ct_tx_metadata_tx_id_key_index ON tx_metadata USING btree (tx_id, key);");
 
-    log.info("Creating index ct_idx_tx_out_unspent_payment_cred");
+    // db-sync keeps addresses in their own table (tx_out use_address_table, as Koios needs it):
+    // an output points to its address, the payment part is found there. db-sync indexes
+    // address.payment_cred and tx_out.address_id itself, this one only holds the unspent outputs
+    log.info("Creating index ct_idx_tx_out_unspent_address_id");
     jdbcTemplate.execute(
-        "CREATE INDEX IF NOT EXISTS ct_idx_tx_out_unspent_payment_cred ON tx_out (payment_cred) WHERE consumed_by_tx_id IS NULL;");
+        "CREATE INDEX IF NOT EXISTS ct_idx_tx_out_unspent_address_id ON tx_out (address_id) WHERE consumed_by_tx_id IS NULL;");
 
     log.info("Creating index ct_idx_tx_out_unspent_stake_address_id");
     jdbcTemplate.execute(
@@ -138,23 +145,24 @@ public class CardanoDbSyncService {
     jdbcTemplate.execute("DROP FUNCTION IF EXISTS ct_from_plutus(jsonb);");
 
     log.info("Creating materialized view ct_ma_owners");
-    if (materializedViewNeedsRebuild("ct_ma_owners")) {
+    if (materializedViewNeedsRebuild("ct_ma_owners", "address_id")) {
       jdbcTemplate.execute("DROP MATERIALIZED VIEW IF EXISTS ct_ma_owners CASCADE;");
       jdbcTemplate.execute(
           """
 					CREATE MATERIALIZED VIEW ct_ma_owners AS
 					select
-						coalesce(sa."view" , txo.address) address
+						coalesce(sa."view" , a.address) address
 						,sum(mto.quantity) quantity
 						,ma."policy" "policy"
 						,array_agg(distinct encode(ma."name", 'hex'))  maNames
 					from multi_asset ma
 					join ma_tx_out mto on ma.id=mto.ident
 					join tx_out txo on txo.id=mto.tx_out_id
+					join address a on a.id=txo.address_id
 					left join stake_address sa on sa.id=txo.stake_address_id
 					where
 					txo.consumed_by_tx_id is null
-					group by ma."policy", coalesce(sa."view" , txo.address)
+					group by ma."policy", coalesce(sa."view" , a.address)
 					WITH NO DATA;
 					""");
     }
@@ -169,7 +177,7 @@ public class CardanoDbSyncService {
 
     log.info("Creating materialized view ct_minswap_pools");
     // id_a and id_b identify a row, which a refresh without locking out readers needs
-    if (materializedViewNeedsRebuild("ct_minswap_pools", "id_a")) {
+    if (materializedViewNeedsRebuild("ct_minswap_pools", "id_a", "address_id")) {
       jdbcTemplate.execute("DROP MATERIALIZED VIEW IF EXISTS ct_minswap_pools CASCADE;");
       jdbcTemplate.execute(
           """
@@ -189,7 +197,7 @@ public class CardanoDbSyncService {
 						left join (ma_tx_out mto_b join multi_asset ma_b on ma_b.id = mto_b.ident and ma_b."policy" != decode('f5808c2c990d86da54bfc97d89cee6efa20cd8461616359478d96b4c', 'hex')) on mto_b.tx_out_id = txo.id and mto_b.id != mto_a.id
 						where
 							txo.consumed_by_tx_id is null
-							and txo.payment_cred = decode('ea07b733d932129c378af627436e7cbc2ef0bf96e0036bb51b3bde6b', 'hex')
+							and txo.address_id in (select a.id from address a where a.payment_cred = decode('ea07b733d932129c378af627436e7cbc2ef0bf96e0036bb51b3bde6b', 'hex'))
 					WITH NO DATA;
 				""");
     }
@@ -263,7 +271,7 @@ public class CardanoDbSyncService {
       String paymentHash = CardanoUtils.extractPaymentHash(addr);
       hash = Hex.decodeHex(paymentHash);
       join = "";
-      where = "txo.payment_cred=? ";
+      where = PAYMENT_CRED_MATCHES;
     }
 
     String query =
@@ -275,10 +283,11 @@ public class CardanoDbSyncService {
 					null ma_policy_id,
 					null ma_name,
 					txo.value,
-					txo.address owning_address,
+					(select a.address from address a where a.id = txo.address_id) owning_address,
 					(
-						select src.address
+						select a.address
 						from tx_out src
+						join address a on a.id = src.address_id
 						where src.consumed_by_tx_id = txo.tx_id
 						limit 1
 					) source_address
@@ -295,10 +304,11 @@ public class CardanoDbSyncService {
 					ma."policy",
 					ma."name",
 					mto.quantity,
-					txo.address owning_address,
+					(select a.address from address a where a.id = txo.address_id) owning_address,
 					(
-						select src.address
+						select a.address
 						from tx_out src
+						join address a on a.id = src.address_id
 						where src.consumed_by_tx_id = txo.tx_id
 						limit 1
 					) source_address
@@ -366,7 +376,7 @@ public class CardanoDbSyncService {
 
       return jdbcTemplate.queryForObject(
           """
-					select txo.address
+					select (select a.address from address a where a.id = txo.address_id) address
 					from stake_address sa
 					join tx_out txo on txo.stake_address_id=sa.id
 					where sa."view"=?
@@ -390,7 +400,7 @@ public class CardanoDbSyncService {
 					select sa."view" stake_address, first_out.address
 					from stake_address sa
 					join lateral (
-						select txo.address
+						select (select a.address from address a where a.id = txo.address_id) address
 						from tx_out txo
 						where txo.stake_address_id=sa.id
 						-- "+ 0" keeps the planner from walking the whole primary key to find the first row
@@ -406,19 +416,18 @@ public class CardanoDbSyncService {
 
   public StakeAddress getStakeAddress(String address) {
     try {
-      byte[] paymentCred = Hex.decodeHex(CardanoUtils.extractPaymentHash(address));
+      // the address table holds every address once, together with its stake part
       return jdbcTemplate.queryForObject(
           """
-					select sa."view" stakeAddress from
-					tx_out txo
-					join stake_address sa on sa.id=txo.stake_address_id
-					where txo.payment_cred=? and txo.address=?
+					select sa."view" stakeAddress
+					from address a
+					join stake_address sa on sa.id=a.stake_address_id
+					where a.address=?
 					limit 1
 					""",
           (rs, rowNum) -> new StakeAddress(rs.getString("stakeAddress")),
-          paymentCred,
           address);
-    } catch (EmptyResultDataAccessException | DecoderException e) {
+    } catch (EmptyResultDataAccessException e) {
       return null;
     }
   }
@@ -624,7 +633,7 @@ public class CardanoDbSyncService {
     } else {
       hash = Hex.decodeHex(CardanoUtils.extractPaymentHash(addr));
       join = "";
-      where = "txo.payment_cred=? ";
+      where = PAYMENT_CRED_MATCHES;
     }
 
     String query =
@@ -1077,10 +1086,11 @@ public class CardanoDbSyncService {
     try {
       return jdbcTemplate.queryForObject(
           """
-					select coalesce(sa.view, txo.address) address
+					select coalesce(sa.view, a.address) address
 					from multi_asset ma
 					join ma_tx_out mto on mto.ident = ma.id
 					join tx_out txo on txo.id = mto.tx_out_id and txo.consumed_by_tx_id is null
+					join address a on a.id = txo.address_id
 					left join stake_address sa on sa.id = txo.stake_address_id
 					where
 					ma."policy"=?
@@ -1116,9 +1126,10 @@ public class CardanoDbSyncService {
     try {
       return jdbcTemplate.query(
           """
-					select txo.address, txo.value
+					select a.address, txo.value
 					from tx t
 					join tx_out txo on txo.tx_id=t.id
+					join address a on a.id=txo.address_id
 					where t.hash=?
 					""",
           (rs, rowNum) -> new TxOut(rs.getString("address"), rs.getLong("value")),
@@ -1217,7 +1228,7 @@ public class CardanoDbSyncService {
 									from tx_out to2
 									join tx t2 on t2.id=to2.tx_id
 									join block b2 on b2.id=t2.block_id
-									where to2.payment_cred = ?
+									where to2.address_id in (select a.id from address a where a.payment_cred = ?)
 									union all
 									-- normal output
 									select
@@ -1233,7 +1244,7 @@ public class CardanoDbSyncService {
 									from tx_out to2
 									join tx t2 on t2.id=to2.consumed_by_tx_id
 									join block b2 on b2.id=t2.block_id
-									where to2.payment_cred = ?
+									where to2.address_id in (select a.id from address a where a.payment_cred = ?)
 						) movings
 						group by "timestamp", txId
 						order by "timestamp" desc, txId desc
