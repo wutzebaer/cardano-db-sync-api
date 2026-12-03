@@ -1,7 +1,6 @@
 package de.peterspace.cardanodbsyncapi.service;
 
 import de.peterspace.cardanodbsyncapi.dto.StakeCheck;
-import de.peterspace.cardanodbsyncapi.dto.StakeInfo;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -93,39 +92,5 @@ public class StakeCheckService {
         String.class,
         stakeAddress,
         chainService.currentEpoch());
-  }
-
-  /** Replaced by getStakeCheck, kept until the last caller has moved. */
-  @Deprecated
-  public StakeInfo getStakeInfo(String stakeAddress) {
-    try {
-      return jdbcTemplate.queryForObject(
-          """
-          select
-          	(select sum(value) from tx_out utxo where utxo.stake_address_id=d.addr_id and utxo.consumed_by_tx_id is null) stake
-          	,(select view from pool_hash ph where ph.id=d.pool_hash_id order by id desc limit 1) pool_hash
-          	,(select ticker_name from off_chain_pool_data pod where pod.pool_id=d.pool_hash_id order by pod.pmr_id desc limit 1) ticker_name
-          	,(select sum(amount) from epoch_stake es where es.pool_id=d.pool_hash_id and es.epoch_no = (select max(epoch_no) from epoch_stake es2 where es2.pool_id=d.pool_hash_id)) total_stake
-          	-- a refund returns the deposit of a retired pool, it is not earned
-          	,(select coalesce(sum(r.amount), 0) from reward r where r.addr_id=d.addr_id and r.pool_id=d.pool_hash_id and r.type <> 'refund') pool_rewards
-          from delegation d
-          join stake_address sa on sa.id=d.addr_id
-          where sa."view"=?
-          	-- a deregistration ends the delegation, only what was delegated after it counts
-          	and d.tx_id > coalesce((select max(sd.tx_id) from stake_deregistration sd where sd.addr_id=d.addr_id), 0)
-          order by d.id desc
-          limit 1
-          """,
-          (rs, rowNum) ->
-              new StakeInfo(
-                  rs.getLong("stake"),
-                  rs.getString("pool_hash"),
-                  rs.getString("ticker_name"),
-                  rs.getLong("total_stake"),
-                  rs.getLong("pool_rewards")),
-          stakeAddress);
-    } catch (EmptyResultDataAccessException e) {
-      return null;
-    }
   }
 }

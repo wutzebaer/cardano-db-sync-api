@@ -21,7 +21,6 @@ import de.peterspace.cardanodbsyncapi.dto.SlotBlock;
 import de.peterspace.cardanodbsyncapi.dto.StakeAddress;
 import de.peterspace.cardanodbsyncapi.dto.StakeCheck;
 import de.peterspace.cardanodbsyncapi.dto.StakeHandle;
-import de.peterspace.cardanodbsyncapi.dto.StakeInfo;
 import de.peterspace.cardanodbsyncapi.dto.StakeReturnAddress;
 import de.peterspace.cardanodbsyncapi.dto.TokenDetails;
 import de.peterspace.cardanodbsyncapi.dto.TokenHolder;
@@ -246,15 +245,6 @@ public class RestHandler {
   @Cacheable("getPoolAlternatives")
   public List<PoolCheck> getPoolAlternatives() {
     return poolService.getPoolAlternatives();
-  }
-
-  @Operation(summary = "Deprecated, use stakeCheck: pool and stake of a stake address")
-  @Deprecated
-  @GetMapping(value = "/{stakeAddress}/stakeInfo")
-  @Cacheable("getStakeInfo")
-  public StakeInfo getStakeInfo(
-      @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String stakeAddress) {
-    return stakeCheckService.getStakeInfo(stakeAddress);
   }
 
   @Operation(summary = "Find utxos of given address or stakeAddress including multi assets")

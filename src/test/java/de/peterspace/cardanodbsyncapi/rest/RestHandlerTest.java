@@ -72,18 +72,6 @@ class RestHandlerTest {
   }
 
   @Test
-  void getStakeInfo() throws Exception {
-    mockMvc
-        .perform(get("/{stakeAddress}/stakeInfo", SAMPLE_STAKE_ADDRESS))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.stake", numberAtLeast(0)))
-        .andExpect(jsonPath("$.poolHash", equalTo(SAMPLE_POOL_HASH)))
-        .andExpect(jsonPath("$.tickerName", equalTo("CHIEN")))
-        .andExpect(jsonPath("$.totalStake", numberAtLeast(1)))
-        .andExpect(jsonPath("$.poolRewards", numberAtLeast(0)));
-  }
-
-  @Test
   void getUtxosStakeAddress() throws Exception {
     mockMvc
         .perform(get("/{address}/utxos", SAMPLE_STAKE_ADDRESS))
@@ -467,15 +455,17 @@ class RestHandlerTest {
   }
 
   @Test
-  void getStakeInfoOfADeregisteredAddressIsEmpty() throws Exception {
+  void getStakeCheckOfADeregisteredAddressHasNoPool() throws Exception {
     // delegated to a pool and deregistered afterwards
     mockMvc
         .perform(
             get(
-                "/{stakeAddress}/stakeInfo",
+                "/{stakeAddress}/stakeCheck",
                 "stake1uytvd9eyqvkyn3hhv8wnrjpkjlmpt246v4g65pw9q7sutdgy26xk7"))
         .andExpect(status().isOk())
-        .andExpect(content().string(""));
+        .andExpect(jsonPath("$.registered", equalTo(false)))
+        .andExpect(jsonPath("$.pool").isEmpty())
+        .andExpect(jsonPath("$.poolRewards", equalTo(0)));
   }
 
   @Test
