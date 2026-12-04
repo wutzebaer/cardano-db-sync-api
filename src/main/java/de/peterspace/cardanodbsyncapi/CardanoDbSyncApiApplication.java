@@ -12,7 +12,9 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableCaching
 @ServletComponentScan
 @EnableScheduling
-@OpenAPIDefinition(servers = {@Server(url = "${server.servlet.context-path}")})
+// the address the API is reached at from outside, when a proxy serves it somewhere else than its
+// own path
+@OpenAPIDefinition(servers = {@Server(url = "${api.public-url:${server.servlet.context-path}}")})
 public class CardanoDbSyncApiApplication {
 
   public static void main(String[] args) {

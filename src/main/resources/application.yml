@@ -42,7 +42,16 @@ spring:
     username: ${SPRING_DATASOURCE_USERNAME:peter}
     password: ${SPRING_DATASOURCE_PASSWORD:}
 
+# sites whose pages may call the API from a browser
+api:
+  cors-origins: ${API_CORS_ORIGINS:https://cardano-tools.io,https://www.cardano-tools.io}
+  # set API_PUBLIC_URL when a proxy serves the API at another address than its own path,
+  # the documentation then sends its requests there
+
 springdoc:
   default-produces-media-type: application/json
   swagger-ui:
     use-root-path: true
+    # relative to the page, so the documentation also loads behind a proxy that hides the context path
+    config-url: ../v3/api-docs/swagger-config
+    url: ../v3/api-docs
