@@ -389,8 +389,9 @@ public class RestHandler {
   @Operation(
       summary =
           "Get who holds a token, the largest holders first, 21 at most, values get updated every"
-              + " hour. Outputs of one stake address count as one holder. The quantity is 0 where"
-              + " the policy has more than one token: it is not known per token then")
+              + " hour. Outputs of one stake address count as one holder. The quantity is 0 for a"
+              + " holder who has more than one token of the policy: it is not known per token"
+              + " then")
   @GetMapping(value = {"/token/{policyId}/{assetName}/holders", "/token/{policyId}//holders"})
   @Cacheable("getTokenHolders")
   public List<TokenHolder> getTokenHolders(

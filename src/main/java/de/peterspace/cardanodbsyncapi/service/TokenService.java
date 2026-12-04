@@ -367,31 +367,24 @@ public class TokenService {
    * previous holder. Reading the unspent outputs instead walks every output the token was ever in,
    * which takes minutes for a token that is traded a lot.
    *
-   * <p>The view adds up the tokens of a policy per holder. That is the token's own quantity where
-   * the policy has no other token; for other policies the quantity is not known and given as 0, and
-   * the holders come in the order of what they hold of the policy.
+   * <p>The view adds up the tokens of a policy per holder. That is the token's own quantity for a
+   * holder who has no other token of the policy; for the others the quantity is not known and given
+   * as 0. The holders come in the order of what they hold of the policy.
    */
   public List<TokenHolder> getTokenHolders(String policyId, String assetName, int limit) {
     if (!materializedViews.isPopulated("ct_ma_owners")) {
       return List.of();
     }
     byte[] policy = HexBytes.decode(policyId);
-    Integer tokens =
-        jdbcTemplate.queryForObject(
-            "select count(*) from (select 1 from multi_asset where \"policy\"=? limit 2) t",
-            Integer.class,
-            policy);
-    boolean onlyToken = tokens != null && tokens == 1;
     return jdbcTemplate.query(
         """
-        select mo.address, mo.quantity
+        select mo.address, case when cardinality(mo.maNames) = 1 then mo.quantity else 0 end quantity
         from ct_ma_owners mo
         where mo."policy"=? and ? = any(mo.maNames)
         order by mo.quantity desc, mo.address
         limit ?
         """,
-        (rs, rowNum) ->
-            new TokenHolder(rs.getString("address"), onlyToken ? rs.getLong("quantity") : 0),
+        (rs, rowNum) -> new TokenHolder(rs.getString("address"), rs.getLong("quantity")),
         policy,
         assetName.toLowerCase(Locale.ROOT),
         limit);
