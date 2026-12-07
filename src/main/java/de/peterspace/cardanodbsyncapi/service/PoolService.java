@@ -298,8 +298,9 @@ public class PoolService {
    * Empty for an unknown pool.
    */
   /**
-   * Pools that have retired or announced it and still have ADA delegated to them, the latest
-   * retirement first. Empty until the view has its first data.
+   * Pools that have retired or announced it, with the addresses whose delegation the retirement
+   * cleared and the ADA on them, the latest retirement first. Empty until the view has its first
+   * data.
    */
   public List<RetiredPool> getRetiredPools() {
     if (!materializedViews.isPopulated("ct_stranded")) {
@@ -329,8 +330,8 @@ public class PoolService {
   }
 
   /**
-   * Stake addresses still delegated to a pool that has retired or announced it, with the ADA on
-   * them now, the largest first. Empty for a pool that is not retiring.
+   * Stake addresses whose delegation to a pool its retirement cleared or will clear, with the ADA
+   * on them now, the largest first. Empty for a pool that has never retired.
    */
   public List<EpochStake> getStrandedDelegators(String poolHash) {
     if (!materializedViews.isPopulated("ct_stranded")) {

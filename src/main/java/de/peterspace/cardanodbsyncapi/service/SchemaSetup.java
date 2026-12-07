@@ -122,29 +122,47 @@ public class SchemaSetup {
         "CREATE UNIQUE INDEX IF NOT EXISTS ct_minswap_pools_key ON ct_minswap_pools (id_a, id_b);");
 
     log.info("Creating materialized view ct_stranded");
-    // stake addresses whose last delegation is to a pool that has retired or announced it, with the
-    // ADA on them now: delegated there, they earn nothing. A pool registered again after the
-    // announcement is not retiring, an address deregistered after its delegation not delegated
-    if (materializedViewNeedsRebuild("ct_stranded", "pool_hash_id", "retiring_epoch")) {
+    // stake addresses that delegated to a pool whose retirement has since taken effect, or that is
+    // announced, with the ADA on them now. A retirement clears every delegation to the pool: they
+    // earn nothing until they delegate again, also when the pool registers again later. A
+    // retirement counts when neither a registration nor a new announcement of the pool came before
+    // its epoch; an address deregistered after its delegation is left out
+    if (materializedViewNeedsRebuild("ct_stranded", "pool_hash_id", "announced_epoch")) {
       jdbcTemplate.execute("DROP MATERIALIZED VIEW IF EXISTS ct_stranded CASCADE;");
       jdbcTemplate.execute(
           """
           CREATE MATERIALIZED VIEW ct_stranded AS
-          with retired as (
-          	select r.hash_id, r.retiring_epoch
-          	from (select distinct on (hash_id) hash_id, retiring_epoch, announced_tx_id from pool_retire order by hash_id, id desc) r
-          	join (select distinct on (hash_id) hash_id, registered_tx_id from pool_update order by hash_id, id desc) lu on lu.hash_id = r.hash_id
-          	where r.announced_tx_id > lu.registered_tx_id
+          with announced as (
+          	select pr.hash_id, pr.retiring_epoch, pr.announced_tx_id, b.epoch_no announced_epoch
+          	from pool_retire pr join tx t on t.id = pr.announced_tx_id join block b on b.id = t.block_id
           ),
-          last_delegation as (
-          	select distinct on (addr_id) addr_id, pool_hash_id, tx_id from delegation order by addr_id, id desc
+          effective as (
+          	select a.hash_id, a.retiring_epoch from announced a
+          	where not exists (
+          		select 1 from pool_update pu join tx t on t.id = pu.registered_tx_id join block b on b.id = t.block_id
+          		where pu.hash_id = a.hash_id and pu.registered_tx_id > a.announced_tx_id and b.epoch_no < a.retiring_epoch)
+          	and not exists (
+          		select 1 from announced a2
+          		where a2.hash_id = a.hash_id and a2.announced_tx_id > a.announced_tx_id and a2.announced_epoch < a.retiring_epoch)
+          ),
+          last_delegation as materialized (
+          	select distinct on (d.addr_id) d.addr_id, d.pool_hash_id, d.tx_id from delegation d order by d.addr_id, d.id desc
+          ),
+          stranded as materialized (
+          	select d.addr_id, d.pool_hash_id, r.retiring_epoch
+          	from last_delegation d
+          	join tx t on t.id = d.tx_id join block b on b.id = t.block_id
+          	join lateral (
+          		select min(e.retiring_epoch) retiring_epoch from effective e
+          		where e.hash_id = d.pool_hash_id and e.retiring_epoch > b.epoch_no
+          	) r on r.retiring_epoch is not null
+          	where d.pool_hash_id in (select hash_id from effective)
+          	and not exists (select 1 from stake_deregistration sd where sd.addr_id = d.addr_id and sd.tx_id > d.tx_id)
           )
-          select d.addr_id, d.pool_hash_id, r.retiring_epoch, coalesce(sum(txo.value), 0)::bigint amount
-          from last_delegation d
-          join retired r on r.hash_id = d.pool_hash_id
-          left join tx_out txo on txo.stake_address_id = d.addr_id and txo.consumed_by_tx_id is null
-          where not exists (select 1 from stake_deregistration sd where sd.addr_id = d.addr_id and sd.tx_id > d.tx_id)
-          group by d.addr_id, d.pool_hash_id, r.retiring_epoch
+          select s.addr_id, s.pool_hash_id, s.retiring_epoch, coalesce(sum(txo.value), 0)::bigint amount
+          from stranded s
+          left join tx_out txo on txo.stake_address_id = s.addr_id and txo.consumed_by_tx_id is null
+          group by s.addr_id, s.pool_hash_id, s.retiring_epoch
           WITH NO DATA;
           """);
     }

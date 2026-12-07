@@ -175,7 +175,8 @@ public class RestHandler {
               + " retirement first. The ADA is what the stake addresses hold now, rewards not"
               + " withdrawn left out; updated every hour")
   @GetMapping(value = "/retiredPools")
-  @Cacheable("getRetiredPools")
+  // not while the view is still being filled after a start
+  @Cacheable(value = "getRetiredPools", unless = "#result.isEmpty()")
   public List<RetiredPool> getRetiredPools() {
     return poolService.getRetiredPools();
   }

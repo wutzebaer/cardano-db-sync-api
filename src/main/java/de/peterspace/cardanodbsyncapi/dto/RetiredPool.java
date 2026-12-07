@@ -10,10 +10,10 @@ public class RetiredPool {
   String tickerName;
   String name;
 
-  /** First epoch without the pool: in the future while the pool still announces it */
+  /** Epoch the retirement took effect: in the future while the pool still announces it */
   @NotNull int retiringEpoch;
 
-  /** Stake addresses whose last delegation is to this pool and that hold ADA */
+  /** Stake addresses holding ADA whose delegation to this pool its retirement cleared */
   @NotNull long delegators;
 
   /** ADA in lovelace on those stake addresses now, rewards not withdrawn left out */
