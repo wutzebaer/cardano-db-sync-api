@@ -295,6 +295,10 @@ class RestHandlerTest {
         .perform(get("/retiredPools/{poolHash}/delegators", SAMPLE_POOL_ID))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$").isArray());
+    mockMvc
+        .perform(get("/retiredPools/{poolHash}/activity", SAMPLE_POOL_ID))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
   }
 
   @Test

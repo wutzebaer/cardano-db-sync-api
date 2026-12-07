@@ -17,6 +17,14 @@
 		<jsr107:mbeans enable-statistics="true" />
 	</cache>
 
+	<cache alias="getStrandedDelegatorActivity">
+		<expiry>
+			<ttl unit="hours">1</ttl>
+		</expiry>
+		<heap unit="entries">2000</heap>
+		<jsr107:mbeans enable-statistics="true" />
+	</cache>
+
 	<cache alias="getUtxos">
 		<expiry>
 			<ttl unit="seconds">10</ttl>

@@ -23,6 +23,7 @@ import de.peterspace.cardanodbsyncapi.dto.StakeAddress;
 import de.peterspace.cardanodbsyncapi.dto.StakeCheck;
 import de.peterspace.cardanodbsyncapi.dto.StakeHandle;
 import de.peterspace.cardanodbsyncapi.dto.StakeReturnAddress;
+import de.peterspace.cardanodbsyncapi.dto.StrandedDelegator;
 import de.peterspace.cardanodbsyncapi.dto.TokenDetails;
 import de.peterspace.cardanodbsyncapi.dto.TokenHolder;
 import de.peterspace.cardanodbsyncapi.dto.TokenListItem;
@@ -191,6 +192,17 @@ public class RestHandler {
   public List<EpochStake> getStrandedDelegators(
       @Parameter(example = SAMPLE_POOL_ID) @PathVariable String poolHash) {
     return poolService.getStrandedDelegators(poolHash);
+  }
+
+  @Operation(
+      summary =
+          "Like /retiredPools/{poolHash}/delegators, with when each address last spent one of its"
+              + " outputs, a transaction its owner signed")
+  @GetMapping(value = "/retiredPools/{poolHash}/activity")
+  @Cacheable(value = "getStrandedDelegatorActivity", unless = "#result.isEmpty()")
+  public List<StrandedDelegator> getStrandedDelegatorActivity(
+      @Parameter(example = SAMPLE_POOL_ID) @PathVariable String poolHash) {
+    return poolService.getStrandedDelegatorActivity(poolHash);
   }
 
   @Operation(

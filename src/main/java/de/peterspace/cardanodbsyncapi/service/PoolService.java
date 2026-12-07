@@ -9,6 +9,7 @@ import de.peterspace.cardanodbsyncapi.dto.PoolEpochFacts;
 import de.peterspace.cardanodbsyncapi.dto.PoolInfo;
 import de.peterspace.cardanodbsyncapi.dto.PoolPerformance;
 import de.peterspace.cardanodbsyncapi.dto.RetiredPool;
+import de.peterspace.cardanodbsyncapi.dto.StrandedDelegator;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -347,6 +348,34 @@ public class PoolService {
         order by s.amount desc
         """,
         (rs, rowNum) -> new EpochStake(rs.getString("view"), rs.getLong("amount")),
+        poolHash);
+  }
+
+  /**
+   * Like {@link #getStrandedDelegators}, with when each address last spent one of its outputs. Read
+   * live: a few seconds for a pool with thousands of addresses.
+   */
+  public List<StrandedDelegator> getStrandedDelegatorActivity(String poolHash) {
+    if (!materializedViews.isPopulated("ct_stranded")) {
+      return List.of();
+    }
+    return jdbcTemplate.query(
+        """
+        select sa."view", s.amount,
+        	(select extract(epoch from max(b.time))::bigint
+        	from tx_out txo join tx t on t.id = txo.consumed_by_tx_id join block b on b.id = t.block_id
+        	where txo.stake_address_id = s.addr_id) last_transaction
+        from ct_stranded s
+        join pool_hash ph on ph.id = s.pool_hash_id
+        join stake_address sa on sa.id = s.addr_id
+        where ph."view" = ? and s.amount > 0
+        order by s.amount desc
+        """,
+        (rs, rowNum) ->
+            new StrandedDelegator(
+                rs.getString("view"),
+                rs.getLong("amount"),
+                rs.getObject("last_transaction") == null ? null : rs.getLong("last_transaction")),
         poolHash);
   }
 
