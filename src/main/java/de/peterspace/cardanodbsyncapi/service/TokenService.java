@@ -223,6 +223,22 @@ public class TokenService {
         query, (rs, rowNum) -> toTokenListItem(rs, null, null), filter.hash());
   }
 
+  /** Minted less burned, straight from the chain */
+  public long getTokenSupply(String policyId, String assetName) {
+    Long supply =
+        jdbcTemplate.queryForObject(
+            """
+            select coalesce(sum(mtm.quantity), 0)
+            from ma_tx_mint mtm
+            join multi_asset ma on ma.id = mtm.ident
+            where ma."policy" = ? and ma.name = ?
+            """,
+            Long.class,
+            HexBytes.decode(policyId),
+            HexBytes.decode(assetName.trim()));
+    return supply == null ? 0 : supply;
+  }
+
   public TokenDetails getTokenDetails(String policyId, String assetName) {
     return getTokenDetails(policyId, assetName, null);
   }

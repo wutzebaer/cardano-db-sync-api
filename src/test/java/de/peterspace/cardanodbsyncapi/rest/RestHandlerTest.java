@@ -286,6 +286,18 @@ class RestHandlerTest {
   }
 
   @Test
+  void getTokenSupply() throws Exception {
+    mockMvc
+        .perform(get("/token/{policyId}/{assetName}/supply", SAMPLE_POLICY_ID, SAMPLE_ASSET_NAME))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$", numberAtLeast(1)));
+    mockMvc
+        .perform(get("/token/{policyId}/{assetName}/supply", SAMPLE_POLICY_ID, "00"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$", equalTo(0)));
+  }
+
+  @Test
   void getTokenDetailsByFingerprint() throws Exception {
     mockMvc
         .perform(get("/token/{fingerprint}/", SAMPLE_FINGERPRINT))

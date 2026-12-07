@@ -388,6 +388,17 @@ public class RestHandler {
 
   @Operation(
       summary =
+          "How many of a token exist now: minted less burned, 0 for an unknown or burned token. Never"
+              + " cached, for checks that must not act on an old answer, like minting one of a kind")
+  @GetMapping(value = {"/token/{policyId}/{assetName}/supply"})
+  public long getTokenSupply(
+      @Parameter(example = SAMPLE_POLICY_ID) @PathVariable String policyId,
+      @Parameter(example = SAMPLE_ASSET_NAME) @PathVariable String assetName) {
+    return tokenService.getTokenSupply(policyId, assetName);
+  }
+
+  @Operation(
+      summary =
           "Get who holds a token, the largest holders first, 21 at most, values get updated every"
               + " hour. Outputs of one stake address count as one holder. The quantity is 0 for a"
               + " holder who has more than one token of the policy: it is not known per token"
