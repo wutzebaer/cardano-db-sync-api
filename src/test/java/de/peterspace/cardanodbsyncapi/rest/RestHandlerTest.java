@@ -286,6 +286,18 @@ class RestHandlerTest {
   }
 
   @Test
+  void getRetiredPools() throws Exception {
+    mockMvc
+        .perform(get("/retiredPools"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+    mockMvc
+        .perform(get("/retiredPools/{poolHash}/delegators", SAMPLE_POOL_ID))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+  }
+
+  @Test
   void getTokenSupply() throws Exception {
     mockMvc
         .perform(get("/token/{policyId}/{assetName}/supply", SAMPLE_POLICY_ID, SAMPLE_ASSET_NAME))

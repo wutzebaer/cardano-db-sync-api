@@ -8,6 +8,7 @@ import de.peterspace.cardanodbsyncapi.dto.PoolEpoch;
 import de.peterspace.cardanodbsyncapi.dto.PoolEpochFacts;
 import de.peterspace.cardanodbsyncapi.dto.PoolInfo;
 import de.peterspace.cardanodbsyncapi.dto.PoolPerformance;
+import de.peterspace.cardanodbsyncapi.dto.RetiredPool;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -27,6 +28,7 @@ public class PoolService {
 
   private final JdbcTemplate jdbcTemplate;
   private final ChainService chainService;
+  private final MaterializedViews materializedViews;
 
   /** Epochs the returns of a pool are averaged over. */
   private static final int ROA_EPOCHS = 10;
@@ -295,6 +297,58 @@ public class PoolService {
    * Stake addresses of the owners of a pool, whose ADA are its pledge, by its latest registration.
    * Empty for an unknown pool.
    */
+  /**
+   * Pools that have retired or announced it and still have ADA delegated to them, the latest
+   * retirement first. Empty until the view has its first data.
+   */
+  public List<RetiredPool> getRetiredPools() {
+    if (!materializedViews.isPopulated("ct_stranded")) {
+      return List.of();
+    }
+    return jdbcTemplate.query(
+        """
+        select ph."view" pool_hash, pod.ticker_name, pod.json ->> 'name' pool_name, s.retiring_epoch,
+        	count(*) delegators, sum(s.amount) amount
+        from ct_stranded s
+        join pool_hash ph on ph.id = s.pool_hash_id
+        left join lateral (
+        	select x.ticker_name, x.json from off_chain_pool_data x where x.pool_id = s.pool_hash_id order by x.id desc limit 1
+        ) pod on true
+        where s.amount > 0
+        group by ph."view", pod.ticker_name, pod.json ->> 'name', s.retiring_epoch
+        order by s.retiring_epoch desc, sum(s.amount) desc
+        """,
+        (rs, rowNum) ->
+            new RetiredPool(
+                rs.getString("pool_hash"),
+                rs.getString("ticker_name"),
+                rs.getString("pool_name"),
+                rs.getInt("retiring_epoch"),
+                rs.getLong("delegators"),
+                rs.getLong("amount")));
+  }
+
+  /**
+   * Stake addresses still delegated to a pool that has retired or announced it, with the ADA on
+   * them now, the largest first. Empty for a pool that is not retiring.
+   */
+  public List<EpochStake> getStrandedDelegators(String poolHash) {
+    if (!materializedViews.isPopulated("ct_stranded")) {
+      return List.of();
+    }
+    return jdbcTemplate.query(
+        """
+        select sa."view", s.amount
+        from ct_stranded s
+        join pool_hash ph on ph.id = s.pool_hash_id
+        join stake_address sa on sa.id = s.addr_id
+        where ph."view" = ? and s.amount > 0
+        order by s.amount desc
+        """,
+        (rs, rowNum) -> new EpochStake(rs.getString("view"), rs.getLong("amount")),
+        poolHash);
+  }
+
   public List<String> getPoolOwners(String poolHash) {
     return jdbcTemplate.queryForList(
         """

@@ -121,6 +121,42 @@ public class SchemaSetup {
     jdbcTemplate.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS ct_minswap_pools_key ON ct_minswap_pools (id_a, id_b);");
 
+    log.info("Creating materialized view ct_stranded");
+    // stake addresses whose last delegation is to a pool that has retired or announced it, with the
+    // ADA on them now: delegated there, they earn nothing. A pool registered again after the
+    // announcement is not retiring, an address deregistered after its delegation not delegated
+    if (materializedViewNeedsRebuild("ct_stranded", "pool_hash_id", "retiring_epoch")) {
+      jdbcTemplate.execute("DROP MATERIALIZED VIEW IF EXISTS ct_stranded CASCADE;");
+      jdbcTemplate.execute(
+          """
+          CREATE MATERIALIZED VIEW ct_stranded AS
+          with retired as (
+          	select r.hash_id, r.retiring_epoch
+          	from (select distinct on (hash_id) hash_id, retiring_epoch, announced_tx_id from pool_retire order by hash_id, id desc) r
+          	join (select distinct on (hash_id) hash_id, registered_tx_id from pool_update order by hash_id, id desc) lu on lu.hash_id = r.hash_id
+          	where r.announced_tx_id > lu.registered_tx_id
+          ),
+          last_delegation as (
+          	select distinct on (addr_id) addr_id, pool_hash_id, tx_id from delegation order by addr_id, id desc
+          )
+          select d.addr_id, d.pool_hash_id, r.retiring_epoch, coalesce(sum(txo.value), 0)::bigint amount
+          from last_delegation d
+          join retired r on r.hash_id = d.pool_hash_id
+          left join tx_out txo on txo.stake_address_id = d.addr_id and txo.consumed_by_tx_id is null
+          where not exists (select 1 from stake_deregistration sd where sd.addr_id = d.addr_id and sd.tx_id > d.tx_id)
+          group by d.addr_id, d.pool_hash_id, r.retiring_epoch
+          WITH NO DATA;
+          """);
+    }
+
+    log.info("Creating index ct_stranded_addr");
+    jdbcTemplate.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS ct_stranded_addr ON ct_stranded (addr_id);");
+
+    log.info("Creating index ct_stranded_pool");
+    jdbcTemplate.execute(
+        "CREATE INDEX IF NOT EXISTS ct_stranded_pool ON ct_stranded (pool_hash_id);");
+
     log.info("Indexes created");
   }
 
@@ -153,6 +189,12 @@ public class SchemaSetup {
   @Scheduled(cron = "0 0 * * * *")
   public void updateMinswapView() {
     refreshMaterializedView("ct_minswap_pools");
+  }
+
+  // every hour, a quarter to the hour, apart from the other views
+  @Scheduled(cron = "0 45 * * * *")
+  public void updateStrandedView() {
+    refreshMaterializedView("ct_stranded");
   }
 
   private void refreshMaterializedView(String viewName) {

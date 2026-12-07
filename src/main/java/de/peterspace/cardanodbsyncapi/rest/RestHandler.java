@@ -15,6 +15,7 @@ import de.peterspace.cardanodbsyncapi.dto.PoolEpochFacts;
 import de.peterspace.cardanodbsyncapi.dto.PoolInfo;
 import de.peterspace.cardanodbsyncapi.dto.PoolPerformance;
 import de.peterspace.cardanodbsyncapi.dto.ProtocolParams;
+import de.peterspace.cardanodbsyncapi.dto.RetiredPool;
 import de.peterspace.cardanodbsyncapi.dto.ReturnAddress;
 import de.peterspace.cardanodbsyncapi.dto.ScriptOutput;
 import de.peterspace.cardanodbsyncapi.dto.SlotBlock;
@@ -166,6 +167,29 @@ public class RestHandler {
   public List<String> getOwnedPools(
       @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String stakeAddress) {
     return stakeCheckService.getOwnedPools(stakeAddress);
+  }
+
+  @Operation(
+      summary =
+          "Pools that have retired or announced it and still have ADA delegated to them, the latest"
+              + " retirement first. The ADA is what the stake addresses hold now, rewards not"
+              + " withdrawn left out; updated every hour")
+  @GetMapping(value = "/retiredPools")
+  @Cacheable("getRetiredPools")
+  public List<RetiredPool> getRetiredPools() {
+    return poolService.getRetiredPools();
+  }
+
+  @Operation(
+      summary =
+          "Stake addresses still delegated to a pool that has retired or announced it, with the ADA"
+              + " on them now, the largest first; updated every hour. Empty list for a pool"
+              + " that is not retiring")
+  @GetMapping(value = "/retiredPools/{poolHash}/delegators")
+  @Cacheable("getStrandedDelegators")
+  public List<EpochStake> getStrandedDelegators(
+      @Parameter(example = SAMPLE_POOL_ID) @PathVariable String poolHash) {
+    return poolService.getStrandedDelegators(poolHash);
   }
 
   @Operation(
