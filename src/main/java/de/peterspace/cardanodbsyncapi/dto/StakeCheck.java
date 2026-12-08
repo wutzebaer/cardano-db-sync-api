@@ -32,4 +32,19 @@ public class StakeCheck {
    * refunded not counted. 0 without a pool.
    */
   @NotNull long poolRewards;
+
+  /**
+   * First epoch whose stake snapshot holds the current pool delegation: two epoch boundaries after
+   * the certificate. Null without a pool.
+   */
+  Integer delegationActiveEpoch;
+
+  /**
+   * Bech32 id of the pool delegated to before the current one, since the last registration of the
+   * key. Until delegationActiveEpoch the rewards still follow it. Null if there was none.
+   */
+  String previousPoolHash;
+
+  /** Ticker of the previous pool, null if it has none or there was none. */
+  String previousPoolTicker;
 }

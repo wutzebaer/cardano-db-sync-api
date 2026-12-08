@@ -32,18 +32,30 @@ public class StakeCheckService {
           	,(select dh."view" from delegation_vote dv join drep_hash dh on dh.id = dv.drep_hash_id
           		where dv.addr_id = sa.id order by dv.id desc limit 1) drep_id
           	,(select ph."view" from pool_hash ph where ph.id = del.pool_hash_id) pool_hash
+          	,del.active_epoch_no
+          	,(select ph."view" from pool_hash ph where ph.id = prev.pool_hash_id) previous_pool_hash
+          	,(select ocpd.ticker_name from off_chain_pool_data ocpd
+          		where ocpd.pool_id = prev.pool_hash_id order by ocpd.id desc limit 1) previous_pool_ticker
           	-- a refund returns the deposit of a retired pool, it is not earned
           	,(select coalesce(sum(r.amount), 0) from reward r
           		where r.addr_id = sa.id and r.pool_id = del.pool_hash_id and r.type <> 'refund') pool_rewards
           from stake_address sa
           left join lateral (
-          	select d.pool_hash_id
+          	select d.id, d.pool_hash_id, d.active_epoch_no
           	from delegation d
           	where d.addr_id = sa.id
           		-- a deregistration ends the delegation, only what was delegated after it counts
           		and d.tx_id > coalesce((select max(sd.tx_id) from stake_deregistration sd where sd.addr_id = sa.id), 0)
           	order by d.id desc limit 1
           ) del on true
+          -- the delegation before it: its pool is the one the rewards follow until the newest counts
+          left join lateral (
+          	select d.pool_hash_id
+          	from delegation d
+          	where d.addr_id = sa.id and d.id < del.id
+          		and d.tx_id > coalesce((select max(sd.tx_id) from stake_deregistration sd where sd.addr_id = sa.id), 0)
+          	order by d.id desc limit 1
+          ) prev on true
           where sa."view" = ?
           """,
           (rs, rowNum) -> {
@@ -59,7 +71,10 @@ public class StakeCheckService {
                 // delegations end with the registration
                 registered ? rs.getString("drep_id") : null,
                 registered && poolHash != null ? poolService.getPoolCheck(poolHash) : null,
-                registered ? rs.getLong("pool_rewards") : 0);
+                registered ? rs.getLong("pool_rewards") : 0,
+                registered && poolHash != null ? rs.getInt("active_epoch_no") : null,
+                registered ? rs.getString("previous_pool_hash") : null,
+                registered ? rs.getString("previous_pool_ticker") : null);
           },
           epoch,
           epoch,
