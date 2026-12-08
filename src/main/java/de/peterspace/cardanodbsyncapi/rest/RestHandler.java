@@ -4,6 +4,7 @@ import de.peterspace.cardanodbsyncapi.dto.AccountStatementRow;
 import de.peterspace.cardanodbsyncapi.dto.DRepInfo;
 import de.peterspace.cardanodbsyncapi.dto.EpochStake;
 import de.peterspace.cardanodbsyncapi.dto.GovernanceOverview;
+import de.peterspace.cardanodbsyncapi.dto.HandleAddress;
 import de.peterspace.cardanodbsyncapi.dto.LiquidityPool;
 import de.peterspace.cardanodbsyncapi.dto.OwnerInfo;
 import de.peterspace.cardanodbsyncapi.dto.PolicyCollection;
@@ -399,7 +400,7 @@ public class RestHandler {
   @Operation(summary = "Get address for handle")
   @GetMapping(value = "/handles/{handle}")
   @Cacheable("getAddressByHandle")
-  public StakeAddress getAddressByHandle(
+  public HandleAddress getAddressByHandle(
       @Parameter(example = "petergrossmann") @PathVariable String handle) {
     return handleService.getAddressByHandle(handle);
   }

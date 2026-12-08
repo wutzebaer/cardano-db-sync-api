@@ -1,6 +1,6 @@
 package de.peterspace.cardanodbsyncapi.service;
 
-import de.peterspace.cardanodbsyncapi.dto.StakeAddress;
+import de.peterspace.cardanodbsyncapi.dto.HandleAddress;
 import de.peterspace.cardanodbsyncapi.dto.StakeHandle;
 import de.peterspace.cardanodbsyncapi.dto.WalletHandle;
 import de.peterspace.cardanodbsyncapi.util.HexBytes;
@@ -194,14 +194,14 @@ public class HandleService {
     return null;
   }
 
-  public StakeAddress getAddressByHandle(String handle) {
+  public HandleAddress getAddressByHandle(String handle) {
     // a newer handle is a CIP-68 asset: its holder owns the name behind the label of the user token
     byte[] plainName = plainName(handle);
     byte[] cip68Name = Cip68.userTokenName(plainName);
     try {
       return jdbcTemplate.queryForObject(
           """
-          select coalesce(sa.view, a.address) address
+          select coalesce(sa.view, a.address) address, a.address payment_address
           from multi_asset ma
           join ma_tx_out mto on mto.ident = ma.id
           join tx_out txo on txo.id = mto.tx_out_id and txo.consumed_by_tx_id is null
@@ -212,7 +212,8 @@ public class HandleService {
           and ma.name in (?, ?)
           limit 1
           """,
-          (rs, rowNum) -> new StakeAddress(rs.getString("address")),
+          (rs, rowNum) ->
+              new HandleAddress(rs.getString("address"), rs.getString("payment_address")),
           policy,
           plainName,
           cip68Name);
