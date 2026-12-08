@@ -8,6 +8,9 @@ import lombok.Value;
 public class StrandedDelegator {
   @NotNull String stakeAddress;
 
+  /** Epoch of the retirement that cleared its delegation: a pool can retire more than once */
+  @NotNull int retiringEpoch;
+
   /** ADA in lovelace on the address now, rewards not withdrawn left out */
   @NotNull long amount;
 

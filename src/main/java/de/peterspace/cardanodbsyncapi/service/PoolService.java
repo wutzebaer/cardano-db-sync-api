@@ -361,7 +361,7 @@ public class PoolService {
     }
     return jdbcTemplate.query(
         """
-        select sa."view", s.amount, s.last_transaction
+        select sa."view", s.retiring_epoch, s.amount, s.last_transaction
         from ct_stranded s
         join pool_hash ph on ph.id = s.pool_hash_id
         join stake_address sa on sa.id = s.addr_id
@@ -371,6 +371,7 @@ public class PoolService {
         (rs, rowNum) ->
             new StrandedDelegator(
                 rs.getString("view"),
+                rs.getInt("retiring_epoch"),
                 rs.getLong("amount"),
                 rs.getObject("last_transaction") == null ? null : rs.getLong("last_transaction")),
         poolHash);
