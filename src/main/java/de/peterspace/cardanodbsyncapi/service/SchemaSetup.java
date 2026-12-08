@@ -126,8 +126,15 @@ public class SchemaSetup {
     // announced, with the ADA on them now. A retirement clears every delegation to the pool: they
     // earn nothing until they delegate again, also when the pool registers again later. A
     // retirement counts when neither a registration nor a new announcement of the pool came before
-    // its epoch; an address deregistered after its delegation is left out
-    if (materializedViewNeedsRebuild("ct_stranded", "pool_hash_id", "announced_epoch")) {
+    // its epoch; an address deregistered after its delegation is left out. last_transaction: when
+    // the address last spent one of its outputs (its owner signed), from the highest spending tx
+    // id.
+    // Balance and activity come from one pass over tx_out, which takes long: the view is refreshed
+    // once per epoch, refreshed_epoch says for which. The + 0 keeps the planner off the index on
+    // stake_address_id: walking all of tx_out through it reads the table in random order, one
+    // sequential read with a hash of the addresses is much faster
+    if (materializedViewNeedsRebuild(
+        "ct_stranded", "pool_hash_id", "announced_epoch", "refreshed_epoch")) {
       jdbcTemplate.execute("DROP MATERIALIZED VIEW IF EXISTS ct_stranded CASCADE;");
       jdbcTemplate.execute(
           """
@@ -158,11 +165,22 @@ public class SchemaSetup {
           	) r on r.retiring_epoch is not null
           	where d.pool_hash_id in (select hash_id from effective)
           	and not exists (select 1 from stake_deregistration sd where sd.addr_id = d.addr_id and sd.tx_id > d.tx_id)
+          ),
+          activity as materialized (
+          	select txo.stake_address_id addr_id,
+          		coalesce(sum(txo.value) filter (where txo.consumed_by_tx_id is null), 0)::bigint amount,
+          		max(txo.consumed_by_tx_id) spent_tx_id
+          	from tx_out txo
+          	where txo.stake_address_id + 0 in (select addr_id from stranded)
+          	group by txo.stake_address_id
           )
-          select s.addr_id, s.pool_hash_id, s.retiring_epoch, coalesce(sum(txo.value), 0)::bigint amount
+          select s.addr_id, s.pool_hash_id, s.retiring_epoch, coalesce(a.amount, 0) amount,
+          	extract(epoch from b.time)::bigint last_transaction,
+          	(select max(epoch_no) from block) refreshed_epoch
           from stranded s
-          left join tx_out txo on txo.stake_address_id = s.addr_id and txo.consumed_by_tx_id is null
-          group by s.addr_id, s.pool_hash_id, s.retiring_epoch
+          left join activity a on a.addr_id = s.addr_id
+          left join tx t on t.id = a.spent_tx_id
+          left join block b on b.id = t.block_id
           WITH NO DATA;
           """);
     }
@@ -209,9 +227,20 @@ public class SchemaSetup {
     refreshMaterializedView("ct_minswap_pools");
   }
 
-  // every hour, a quarter to the hour, apart from the other views
+  // checked every hour, a quarter to the hour, apart from the other views; refreshed when it is
+  // empty or a new epoch has begun since its last refresh
   @Scheduled(cron = "0 45 * * * *")
   public void updateStrandedView() {
+    if (materializedViews.isPopulated("ct_stranded")) {
+      Boolean current =
+          jdbcTemplate.queryForObject(
+              "select coalesce((select refreshed_epoch from ct_stranded limit 1), -1)"
+                  + " >= (select max(epoch_no) from block)",
+              Boolean.class);
+      if (Boolean.TRUE.equals(current)) {
+        return;
+      }
+    }
     refreshMaterializedView("ct_stranded");
   }
 

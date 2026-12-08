@@ -352,8 +352,8 @@ public class PoolService {
   }
 
   /**
-   * Like {@link #getStrandedDelegators}, with when each address last spent one of its outputs. Read
-   * live: a few seconds for a pool with thousands of addresses.
+   * Like {@link #getStrandedDelegators}, with when each address last spent one of its outputs. Both
+   * come from the hourly view ct_stranded.
    */
   public List<StrandedDelegator> getStrandedDelegatorActivity(String poolHash) {
     if (!materializedViews.isPopulated("ct_stranded")) {
@@ -361,10 +361,7 @@ public class PoolService {
     }
     return jdbcTemplate.query(
         """
-        select sa."view", s.amount,
-        	(select extract(epoch from max(b.time))::bigint
-        	from tx_out txo join tx t on t.id = txo.consumed_by_tx_id join block b on b.id = t.block_id
-        	where txo.stake_address_id = s.addr_id) last_transaction
+        select sa."view", s.amount, s.last_transaction
         from ct_stranded s
         join pool_hash ph on ph.id = s.pool_hash_id
         join stake_address sa on sa.id = s.addr_id
