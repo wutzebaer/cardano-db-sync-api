@@ -24,6 +24,13 @@ public class StakeCheck {
    */
   String drepId;
 
+  /**
+   * How the DRep in drepId stands: "active", "inactive" if it has not voted for so long that the
+   * ADA delegated to it no longer count in votes, or "retired" if it is not registered (any more).
+   * Null without a DRep, which the two automatic choices are not.
+   */
+  String drepStatus;
+
   /** Null if the stake address is not delegated to a pool. */
   PoolCheck pool;
 

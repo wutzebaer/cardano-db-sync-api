@@ -29,8 +29,16 @@ public class StakeCheckService {
           	,coalesce((select sum(amount) from reward where addr_id = sa.id and spendable_epoch <= ?), 0)
           		+ coalesce((select sum(amount) from reward_rest where addr_id = sa.id and spendable_epoch <= ?), 0)
           		- coalesce((select sum(amount) from withdrawal where addr_id = sa.id), 0) rewards_available
-          	,(select dh."view" from delegation_vote dv join drep_hash dh on dh.id = dv.drep_hash_id
-          		where dv.addr_id = sa.id order by dv.id desc limit 1) drep_id
+          	,vote.drep_id
+          	,case
+          		-- the two automatic choices are no DReps
+          		when vote.drep_id is null or vote.drep_id in ('drep_always_abstain', 'drep_always_no_confidence') then null
+          		-- its newest certificate with a deposit says whether a DRep is registered: paid in, or paid back
+          		when not coalesce((select dr.deposit > 0 from drep_registration dr
+          			where dr.drep_hash_id = vote.drep_hash_id and dr.deposit is not null order by dr.id desc limit 1), false) then 'retired'
+          		when (select dd.active_until < dd.epoch_no from drep_distr dd
+          			where dd.hash_id = vote.drep_hash_id and dd.epoch_no = (select max(epoch_no) from drep_distr)) then 'inactive'
+          		else 'active' end drep_status
           	,(select ph."view" from pool_hash ph where ph.id = del.pool_hash_id) pool_hash
           	,del.active_epoch_no
           	,(select ph."view" from pool_hash ph where ph.id = prev.pool_hash_id) previous_pool_hash
@@ -56,6 +64,11 @@ public class StakeCheckService {
           		and d.tx_id > coalesce((select max(sd.tx_id) from stake_deregistration sd where sd.addr_id = sa.id), 0)
           	order by d.id desc limit 1
           ) prev on true
+          left join lateral (
+          	select dh."view" drep_id, dv.drep_hash_id
+          	from delegation_vote dv join drep_hash dh on dh.id = dv.drep_hash_id
+          	where dv.addr_id = sa.id order by dv.id desc limit 1
+          ) vote on true
           where sa."view" = ?
           """,
           (rs, rowNum) -> {
@@ -70,6 +83,7 @@ public class StakeCheckService {
                 registered ? Math.max(0, rs.getLong("rewards_available")) : 0,
                 // delegations end with the registration
                 registered ? rs.getString("drep_id") : null,
+                registered ? rs.getString("drep_status") : null,
                 registered && poolHash != null ? poolService.getPoolCheck(poolHash) : null,
                 registered ? rs.getLong("pool_rewards") : 0,
                 registered && poolHash != null ? rs.getInt("active_epoch_no") : null,
