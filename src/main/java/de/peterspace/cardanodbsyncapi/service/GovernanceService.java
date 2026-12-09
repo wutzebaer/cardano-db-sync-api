@@ -66,6 +66,7 @@ public class GovernanceService {
         	,left(btrim(regexp_replace(m.objectives, '[[:space:]]+', ' ', 'g')), 240) objectives
         	,coalesce(t.yes, 0) votes_yes, coalesce(t.no, 0) votes_no, coalesce(t.abstain, 0) votes_abstain
         	,(select count(*) from acts) recent_actions
+        	,dd.active_until - dd.epoch_no active_epochs_left
         from drep_distr dd
         join drep_hash dh on dh.id = dd.hash_id
         left join tally t on t.drep_voter = dh.id
@@ -79,6 +80,11 @@ public class GovernanceService {
         where dd.epoch_no = (select max(epoch_no) from drep_distr)
         	and dd.active_until >= dd.epoch_no
         	and dh."view" like 'drep1%'
+        	-- a DRep that has given its deposit back has retired, whatever the snapshot still says
+        	and coalesce((
+        		select dr.deposit from drep_registration dr
+        		where dr.drep_hash_id = dh.id and dr.deposit is not null
+        		order by dr.id desc limit 1), 0) > 0
         order by dd.amount desc
         """,
         (rs, rowNum) ->
@@ -90,7 +96,8 @@ public class GovernanceService {
                 rs.getInt("votes_yes"),
                 rs.getInt("votes_no"),
                 rs.getInt("votes_abstain"),
-                rs.getInt("recent_actions")),
+                rs.getInt("recent_actions"),
+                rs.getInt("active_epochs_left")),
         CLOSED_EPOCHS,
         MAX_ACTIONS);
   }

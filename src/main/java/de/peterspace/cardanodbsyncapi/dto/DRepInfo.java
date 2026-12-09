@@ -26,4 +26,10 @@ public class DRepInfo {
 
   /** How many recent governance actions there are: the open ones and those that ended lately. */
   @NotNull int recentActions;
+
+  /**
+   * Epochs the DRep still counts as active without voting or updating its registration. At 0 it
+   * turns inactive with the end of the current epoch.
+   */
+  @NotNull int activeEpochsLeft;
 }
