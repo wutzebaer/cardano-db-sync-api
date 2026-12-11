@@ -1,5 +1,6 @@
 package de.peterspace.cardanodbsyncapi.service;
 
+import de.peterspace.cardanodbsyncapi.dto.EpochReward;
 import de.peterspace.cardanodbsyncapi.dto.StakeCheck;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -96,6 +97,31 @@ public class StakeCheckService {
     } catch (EmptyResultDataAccessException e) {
       return null;
     }
+  }
+
+  /** How many epochs the list of recent rewards covers, the running one included. */
+  private static final int RECENT_EPOCHS = 12;
+
+  /**
+   * The staking rewards of a stake address for each of the last epochs, by the epoch they were paid
+   * in, oldest first. An epoch without a payout is in the list with 0, an unknown address gets
+   * zeros throughout. Refunds of a retired pool's deposit are not rewards.
+   */
+  public List<EpochReward> getRecentRewards(String stakeAddress) {
+    int epoch = chainService.currentEpoch();
+    return jdbcTemplate.query(
+        """
+        select e.epoch, coalesce(sum(r.amount), 0) amount
+        from generate_series(?, ?) e(epoch)
+        left join reward r on r.spendable_epoch = e.epoch and r.type <> 'refund'
+        	and r.addr_id = (select sa.id from stake_address sa where sa."view" = ?)
+        group by e.epoch
+        order by e.epoch
+        """,
+        (rs, rowNum) -> new EpochReward(rs.getInt("epoch"), rs.getLong("amount")),
+        epoch - RECENT_EPOCHS + 1,
+        epoch,
+        stakeAddress);
   }
 
   /**

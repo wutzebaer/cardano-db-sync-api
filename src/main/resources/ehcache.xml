@@ -105,6 +105,14 @@
 		<jsr107:mbeans enable-statistics="true" />
 	</cache>
 
+	<cache alias="getRecentRewards">
+		<expiry>
+			<ttl unit="minutes">5</ttl>
+		</expiry>
+		<heap unit="entries">100000</heap>
+		<jsr107:mbeans enable-statistics="true" />
+	</cache>
+
 	<cache alias="getPoolCheck">
 		<expiry>
 			<ttl unit="minutes">5</ttl>

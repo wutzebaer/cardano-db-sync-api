@@ -2,6 +2,7 @@ package de.peterspace.cardanodbsyncapi.rest;
 
 import de.peterspace.cardanodbsyncapi.dto.AccountStatementRow;
 import de.peterspace.cardanodbsyncapi.dto.DRepInfo;
+import de.peterspace.cardanodbsyncapi.dto.EpochReward;
 import de.peterspace.cardanodbsyncapi.dto.EpochStake;
 import de.peterspace.cardanodbsyncapi.dto.GovernanceOverview;
 import de.peterspace.cardanodbsyncapi.dto.HandleAddress;
@@ -171,6 +172,16 @@ public class RestHandler {
   public StakeCheck getStakeCheck(
       @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String stakeAddress) {
     return stakeCheckService.getStakeCheck(stakeAddress);
+  }
+
+  @Operation(
+      summary =
+          "Staking rewards of a stake address for each of the last 12 epochs, by the epoch they were paid in, oldest first. 0 for an epoch without a payout")
+  @GetMapping(value = "/{stakeAddress}/recentRewards")
+  @Cacheable("getRecentRewards")
+  public List<EpochReward> getRecentRewards(
+      @Parameter(example = SAMPLE_STAKE_ADDRESS) @PathVariable String stakeAddress) {
+    return stakeCheckService.getRecentRewards(stakeAddress);
   }
 
   @Operation(
