@@ -52,7 +52,7 @@ public class TreasuryService {
             -- to many addresses in batches of transactions: one row per epoch
             select 'transfer', b.epoch_no, extract(epoch from max(b.time))::bigint
             	,sum(t.amount)::bigint, count(distinct t.addr_id)::int, null
-            	,case when count(distinct tx.id) = 1 then encode(min(tx.hash), 'hex') end, null
+            	,case when count(distinct tx.id) = 1 then min(encode(tx.hash, 'hex')) end, null
             from treasury t
             join tx on tx.id = t.tx_id
             join block b on b.id = tx.block_id
