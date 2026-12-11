@@ -28,6 +28,7 @@ import de.peterspace.cardanodbsyncapi.dto.StrandedDelegator;
 import de.peterspace.cardanodbsyncapi.dto.TokenDetails;
 import de.peterspace.cardanodbsyncapi.dto.TokenHolder;
 import de.peterspace.cardanodbsyncapi.dto.TokenListItem;
+import de.peterspace.cardanodbsyncapi.dto.TreasuryOverview;
 import de.peterspace.cardanodbsyncapi.dto.TxOut;
 import de.peterspace.cardanodbsyncapi.dto.Utxo;
 import de.peterspace.cardanodbsyncapi.dto.WalletHandle;
@@ -40,6 +41,7 @@ import de.peterspace.cardanodbsyncapi.service.PoolService;
 import de.peterspace.cardanodbsyncapi.service.ScriptService;
 import de.peterspace.cardanodbsyncapi.service.StakeCheckService;
 import de.peterspace.cardanodbsyncapi.service.TokenService;
+import de.peterspace.cardanodbsyncapi.service.TreasuryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import java.util.List;
@@ -80,6 +82,7 @@ public class RestHandler {
   private final StakeCheckService stakeCheckService;
   private final GovernanceService governanceService;
   private final ScriptService scriptService;
+  private final TreasuryService treasuryService;
 
   @Operation(
       summary =
@@ -128,6 +131,15 @@ public class RestHandler {
   @Cacheable("getPlutusV3CostModel")
   public List<Long> getPlutusV3CostModel() {
     return scriptService.getPlutusV3CostModel();
+  }
+
+  @Operation(
+      summary =
+          "The treasury of Cardano: its balance per epoch and everything that was paid out of it, newest first")
+  @GetMapping(value = "/treasury")
+  @Cacheable("getTreasury")
+  public TreasuryOverview getTreasury() {
+    return treasuryService.getOverview();
   }
 
   @Operation(

@@ -193,6 +193,14 @@
 		<jsr107:mbeans enable-statistics="true" />
 	</cache>
 
+	<cache alias="getTreasury">
+		<expiry>
+			<ttl unit="hours">1</ttl>
+		</expiry>
+		<heap unit="entries">10</heap>
+		<jsr107:mbeans enable-statistics="true" />
+	</cache>
+
 	<cache alias="getPoolList">
 		<expiry>
 			<ttl unit="hours">1</ttl>
