@@ -166,7 +166,9 @@ public class GovernanceService {
             	max(l.vote) filter (where l.drep_voter = ?) drep_vote,
             	max(l.vote) filter (where l.pool_voter = ?) pool_vote,
             	(select pva.url from latest pl join voting_anchor pva on pva.id = pl.voting_anchor_id
-            		where pl.gov_action_proposal_id = a.id and pl.pool_voter = ?) pool_vote_anchor_url
+            		where pl.gov_action_proposal_id = a.id and pl.pool_voter = ?) pool_vote_anchor_url,
+            	(select dva.url from latest dl join voting_anchor dva on dva.id = dl.voting_anchor_id
+            		where dl.gov_action_proposal_id = a.id and dl.drep_voter = ?) drep_vote_anchor_url
             from acts a
             left join voting_anchor va on va.id = a.voting_anchor_id
             -- one row at most: more than one would multiply the votes counted below
@@ -210,13 +212,15 @@ public class GovernanceService {
                     rs.getString("drep_vote"),
                     rs.getString("pool_vote"),
                     rs.getString("pool_vote_anchor_url"),
+                    rs.getString("drep_vote_anchor_url"),
                     rs.getLong("submitted_unix")),
             epoch,
             CLOSED_EPOCHS,
             MAX_ACTIONS,
             drep,
             pool,
-            pool);
+            pool,
+            drep);
 
     return new GovernanceOverview(epoch, names.isEmpty() ? null : names.get(0), actions);
   }
