@@ -19,4 +19,7 @@ public class StrandedDelegator {
    * signed. Null if it never did
    */
   Long lastTransaction;
+
+  /** The retired pool the address is stranded on */
+  @NotNull String poolHash;
 }

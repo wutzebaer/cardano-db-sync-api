@@ -226,7 +226,21 @@ public class RestHandler {
   @Cacheable(value = "getStrandedDelegatorActivity", unless = "#result.isEmpty()")
   public List<StrandedDelegator> getStrandedDelegatorActivity(
       @Parameter(example = SAMPLE_POOL_ID) @PathVariable String poolHash) {
-    return poolService.getStrandedDelegatorActivity(poolHash);
+    return poolService.getStrandedDelegatorActivity(poolHash, 0);
+  }
+
+  @Operation(
+      summary =
+          "Stake addresses whose delegation a pool retirement cleared, with the ADA on them now and"
+              + " when each last spent one of its outputs, the largest first. Of one pool, or of"
+              + " all retired pools without poolHash: then at most 20000, so give a minAmount")
+  @GetMapping(value = "/strandedDelegators")
+  public List<StrandedDelegator> getStrandedDelegatorsOfPools(
+      @Parameter(example = SAMPLE_POOL_ID) @RequestParam(required = false) String poolHash,
+      @Parameter(description = "Least lovelace on the address", example = "1000000000")
+          @RequestParam(required = false, defaultValue = "0")
+          long minAmount) {
+    return poolService.getStrandedDelegatorActivity(poolHash, Math.max(minAmount, 0));
   }
 
   @Operation(

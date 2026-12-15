@@ -303,6 +303,9 @@ public class PoolService {
    * cleared and the ADA on them, the latest retirement first. Empty until the view has its first
    * data.
    */
+  /** The most stranded addresses one answer lists */
+  private static final int MAX_STRANDED = 20000;
+
   public List<RetiredPool> getRetiredPools() {
     if (!materializedViews.isPopulated("ct_stranded")) {
       return List.of();
@@ -353,28 +356,35 @@ public class PoolService {
 
   /**
    * Like {@link #getStrandedDelegators}, with when each address last spent one of its outputs. Both
-   * come from the hourly view ct_stranded.
+   * come from the hourly view ct_stranded. Without a pool the addresses of all retired pools, which
+   * are many: the largest ones up to {@link #MAX_STRANDED}, so a minimum amount keeps the list whole.
    */
-  public List<StrandedDelegator> getStrandedDelegatorActivity(String poolHash) {
+  public List<StrandedDelegator> getStrandedDelegatorActivity(String poolHash, long minAmount) {
     if (!materializedViews.isPopulated("ct_stranded")) {
       return List.of();
     }
     return jdbcTemplate.query(
         """
-        select sa."view", s.retiring_epoch, s.amount, s.last_transaction
+        select sa."view", s.retiring_epoch, s.amount, s.last_transaction, ph."view" pool_hash
         from ct_stranded s
         join pool_hash ph on ph.id = s.pool_hash_id
         join stake_address sa on sa.id = s.addr_id
-        where ph."view" = ? and s.amount > 0
+        where s.amount > 0 and s.amount >= ?
+        	and (cast(? as text) is null or ph."view" = cast(? as text))
         order by s.amount desc
+        limit ?
         """,
         (rs, rowNum) ->
             new StrandedDelegator(
                 rs.getString("view"),
                 rs.getInt("retiring_epoch"),
                 rs.getLong("amount"),
-                rs.getObject("last_transaction") == null ? null : rs.getLong("last_transaction")),
-        poolHash);
+                rs.getObject("last_transaction") == null ? null : rs.getLong("last_transaction"),
+                rs.getString("pool_hash")),
+        minAmount,
+        poolHash,
+        poolHash,
+        MAX_STRANDED);
   }
 
   public List<String> getPoolOwners(String poolHash) {
