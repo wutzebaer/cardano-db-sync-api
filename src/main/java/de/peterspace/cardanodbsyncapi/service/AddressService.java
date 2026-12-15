@@ -214,7 +214,7 @@ public class AddressService {
       	sum(sum("IN")-sum("OUT")-sum("WITHDRAWN")+sum("REWARDS")) over (order by min("time") asc, txId asc rows between unbounded preceding and current row),
       	string_agg(distinct "TYPE", ',') operations,
       	(select case
-      			when tm.json ? 'enc' then null
+      			when jsonb_exists(tm.json, 'enc') then null
       			when jsonb_typeof(tm.json->'msg') = 'array' then
       				(select string_agg(e.line, E'\\n' order by e.n) from jsonb_array_elements_text(tm.json->'msg') with ordinality e(line, n))
       			when jsonb_typeof(tm.json->'msg') = 'string' then tm.json->>'msg'
