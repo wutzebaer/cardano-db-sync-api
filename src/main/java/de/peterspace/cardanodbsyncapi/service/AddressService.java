@@ -212,7 +212,14 @@ public class AddressService {
       	sum("IN") "IN",
       	(sum("IN")-sum("OUT")-sum("WITHDRAWN")+sum("REWARDS")) "change",
       	sum(sum("IN")-sum("OUT")-sum("WITHDRAWN")+sum("REWARDS")) over (order by min("time") asc, txId asc rows between unbounded preceding and current row),
-      	string_agg(distinct "TYPE", ',') operations
+      	string_agg(distinct "TYPE", ',') operations,
+      	(select case
+      			when tm.json ? 'enc' then null
+      			when jsonb_typeof(tm.json->'msg') = 'array' then
+      				(select string_agg(e.line, E'\\n' order by e.n) from jsonb_array_elements_text(tm.json->'msg') with ordinality e(line, n))
+      			when jsonb_typeof(tm.json->'msg') = 'string' then tm.json->>'msg'
+      		end
+      		from tx_metadata tm where tm.tx_id = txId and tm.key = 674 limit 1) message
       	from (
       {movements}
       ) movings
@@ -333,5 +340,6 @@ public class AddressService {
               result.getLong("IN"),
               result.getLong("change"),
               result.getLong("sum"),
-              result.getString("operations").split(","));
+              result.getString("operations").split(","),
+              result.getString("message"));
 }

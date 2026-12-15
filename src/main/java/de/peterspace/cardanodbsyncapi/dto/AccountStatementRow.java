@@ -16,4 +16,10 @@ public class AccountStatementRow {
   @NotNull long change;
   @NotNull long sum;
   @NotNull String[] operations;
+
+  /**
+   * The message sent along with the transaction (metadata 674, CIP-20), its lines joined by line
+   * breaks. Null without one and for an encrypted message.
+   */
+  String message;
 }
