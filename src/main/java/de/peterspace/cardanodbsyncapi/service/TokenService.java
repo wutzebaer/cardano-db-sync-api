@@ -496,7 +496,7 @@ public class TokenService {
         standardOf(cip68, cip25),
         rs.getString("ma_policy_script"),
         HexBytes.encode(rs.getBytes("tx_hash")),
-        rs.getLong("total_supply"));
+        rs.getBigDecimal("total_supply").toBigInteger());
   }
 
   /** The standard the metadata of a token follows, 68 or 25, null without metadata. */

@@ -1,6 +1,7 @@
 package de.peterspace.cardanodbsyncapi.dto;
 
 import jakarta.validation.constraints.NotNull;
+import java.math.BigInteger;
 import lombok.Value;
 
 @Value
@@ -13,5 +14,6 @@ public class TokenDetails {
   Integer cip;
   @NotNull String maPolicyScript;
   @NotNull String txHash;
-  @NotNull long totalSupply;
+  /** The sum of all mints and burns, which can exceed a long (one token sums to 18,446,744,073,709,551,514). */
+  @NotNull BigInteger totalSupply;
 }
