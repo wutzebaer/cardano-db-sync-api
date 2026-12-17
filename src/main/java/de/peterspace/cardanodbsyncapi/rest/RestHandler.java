@@ -511,7 +511,8 @@ public class RestHandler {
 
   @Operation(summary = "Get the CIP-27 royalties of a policy, empty if it defines none")
   @GetMapping(value = "/policy/{policyId}/royalties")
-  @Cacheable("getPolicyRoyalties")
+  // a royalty token, once found, never changes: kept for a day. None is not kept, so that a new one shows at once; that answer is cheap
+  @Cacheable(value = "getPolicyRoyalties", unless = "#result == null")
   public PolicyRoyalties getPolicyRoyalties(
       @Parameter(example = SAMPLE_POLICY_ID) @PathVariable String policyId) {
     return tokenService.getPolicyRoyalties(policyId);

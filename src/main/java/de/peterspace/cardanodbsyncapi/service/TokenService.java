@@ -301,7 +301,8 @@ public class TokenService {
   /**
    * The royalties of a policy: the 777 metadata of the first mint of its token with the empty name
    * (CIP-27), or null if there is none. Old tokens name the rate "pct" and write the address as one
-   * string instead of chunks.
+   * string instead of chunks. It sorts by "mtm.id + 0": sorted by the plain id, Postgres walks the whole
+   * index of all mints for a policy with many tokens and takes seconds, instead of the few mints of this one token.
    */
   public PolicyRoyalties getPolicyRoyalties(String policyId) {
     try {
@@ -321,7 +322,7 @@ public class TokenService {
           join ma_tx_mint mtm on mtm.ident = ma.id
           join tx_metadata tm on tm.tx_id = mtm.tx_id and tm.key = 777
           where ma."policy" = ? and ma.name = ''::bytea and mtm.quantity > 0
-          order by mtm.id
+          order by mtm.id + 0
           limit 1
           """,
           (rs, rowNum) ->
