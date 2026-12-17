@@ -4,6 +4,7 @@ import de.peterspace.cardanodbsyncapi.dto.EpochBlocks;
 import de.peterspace.cardanodbsyncapi.dto.EpochStake;
 import de.peterspace.cardanodbsyncapi.dto.PoolBlock;
 import de.peterspace.cardanodbsyncapi.dto.PoolCheck;
+import de.peterspace.cardanodbsyncapi.dto.PoolDelegator;
 import de.peterspace.cardanodbsyncapi.dto.PoolEpoch;
 import de.peterspace.cardanodbsyncapi.dto.PoolEpochFacts;
 import de.peterspace.cardanodbsyncapi.dto.PoolInfo;
@@ -385,6 +386,50 @@ public class PoolService {
         poolHash,
         poolHash,
         MAX_STRANDED);
+  }
+
+  /** The most delegators of a pool one answer lists: each one's outputs are read */
+  private static final int MAX_DELEGATORS = 3000;
+
+  /**
+   * The largest stake addresses that delegate to a pool, retired or not, with the ADA on them and
+   * when each last spent one of its outputs. Taken from the latest stake snapshot of the pool, those
+   * that have moved on since left out. The + 0 keeps the planner off the index on
+   * consumed_by_tx_id, which it would walk backwards for every address.
+   */
+  public List<PoolDelegator> getPoolDelegators(String poolHash) {
+    return jdbcTemplate.query(
+        """
+        with pool as (select id from pool_hash where "view" = ?),
+        largest as materialized (
+        	select es.addr_id
+        	from epoch_stake es
+        	join lateral (
+        		select x.pool_hash_id, x.tx_id from delegation x where x.addr_id = es.addr_id order by x.id desc limit 1
+        	) l on l.pool_hash_id = es.pool_id
+        	where es.pool_id = (select id from pool) and es.amount > 0
+        	and es.epoch_no = (select max(e.epoch_no) from epoch_stake e where e.pool_id = (select id from pool))
+        	and not exists (select 1 from stake_deregistration sd where sd.addr_id = es.addr_id and sd.tx_id > l.tx_id)
+        	order by es.amount desc limit ?
+        )
+        select sa."view", a.amount, extract(epoch from b.time)::bigint last_transaction
+        from largest l
+        join stake_address sa on sa.id = l.addr_id
+        join lateral (
+        	select sum(o.value) filter (where o.consumed_by_tx_id is null)::bigint amount, max(o.consumed_by_tx_id + 0) tx_id
+        	from tx_out o where o.stake_address_id = l.addr_id
+        ) a on a.amount > 0
+        left join tx t on t.id = a.tx_id
+        left join block b on b.id = t.block_id
+        order by a.amount desc
+        """,
+        (rs, rowNum) ->
+            new PoolDelegator(
+                rs.getString("view"),
+                rs.getLong("amount"),
+                rs.getObject("last_transaction") == null ? null : rs.getLong("last_transaction")),
+        poolHash,
+        MAX_DELEGATORS);
   }
 
   public List<String> getPoolOwners(String poolHash) {

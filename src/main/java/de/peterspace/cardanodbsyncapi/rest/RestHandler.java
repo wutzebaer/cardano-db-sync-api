@@ -12,6 +12,7 @@ import de.peterspace.cardanodbsyncapi.dto.PolicyCollection;
 import de.peterspace.cardanodbsyncapi.dto.PolicyRoyalties;
 import de.peterspace.cardanodbsyncapi.dto.PoolBlock;
 import de.peterspace.cardanodbsyncapi.dto.PoolCheck;
+import de.peterspace.cardanodbsyncapi.dto.PoolDelegator;
 import de.peterspace.cardanodbsyncapi.dto.PoolEpoch;
 import de.peterspace.cardanodbsyncapi.dto.PoolEpochFacts;
 import de.peterspace.cardanodbsyncapi.dto.PoolInfo;
@@ -251,6 +252,18 @@ public class RestHandler {
   public List<String> getPoolOwners(
       @Parameter(example = SAMPLE_POOL_ID) @PathVariable String poolHash) {
     return poolService.getPoolOwners(poolHash);
+  }
+
+  @Operation(
+      summary =
+          "The stake addresses that delegate to a pool, with the ADA on them now and when each last"
+              + " spent one of its outputs, the largest first, at most 3000. Can take half a minute"
+              + " the first time")
+  @GetMapping(value = "/pool/{poolHash}/delegators")
+  @Cacheable(value = "getPoolDelegators", sync = true)
+  public List<PoolDelegator> getPoolDelegators(
+      @Parameter(example = SAMPLE_POOL_ID) @PathVariable String poolHash) {
+    return poolService.getPoolDelegators(poolHash);
   }
 
   @Operation(

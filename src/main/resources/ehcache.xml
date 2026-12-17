@@ -17,6 +17,14 @@
 		<jsr107:mbeans enable-statistics="true" />
 	</cache>
 
+	<cache alias="getPoolDelegators">
+		<expiry>
+			<ttl unit="hours">1</ttl>
+		</expiry>
+		<heap unit="entries">200</heap>
+		<jsr107:mbeans enable-statistics="true" />
+	</cache>
+
 	<cache alias="getStrandedDelegatorActivity">
 		<expiry>
 			<ttl unit="hours">1</ttl>
