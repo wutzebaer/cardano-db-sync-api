@@ -1,9 +1,11 @@
 package de.peterspace.cardanodbsyncapi.service;
 
 import jakarta.annotation.PostConstruct;
+import java.sql.Statement;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -219,7 +221,10 @@ public class SchemaSetup {
   // every hour, at the half hour so that it does not start together with the Minswap view
   @Scheduled(cron = "0 30 * * * *")
   public void updateOwnerView() {
-    refreshMaterializedView("ct_ma_owners");
+    // With the 64 MB of the server the unspent outputs do not fit into the memory of the hash join.
+    // Postgres then writes all of ma_tx_out, over a billion rows, into temporary files to join it
+    // in parts: 50 GB every hour. With 256 MB they fit, and 2.6 GB are written for the sort alone
+    refreshMaterializedView("ct_ma_owners", "256MB");
   }
 
   @Scheduled(cron = "0 0 * * * *")
@@ -245,13 +250,38 @@ public class SchemaSetup {
   }
 
   private void refreshMaterializedView(String viewName) {
+    refreshMaterializedView(viewName, null);
+  }
+
+  /**
+   * @param workMem the work_mem the refresh runs with, null for that of the server. It holds for
+   *     each sort and hash of each of the parallel workers, so the refresh can take many times it.
+   */
+  private void refreshMaterializedView(String viewName, String workMem) {
     log.info("Refreshing {}", viewName);
     long start = System.currentTimeMillis();
     // readers are only kept out while a view gets its first data, there is nothing to read then
-    if (materializedViews.isPopulated(viewName)) {
-      jdbcTemplate.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY " + viewName);
+    String refresh =
+        materializedViews.isPopulated(viewName)
+            ? "REFRESH MATERIALIZED VIEW CONCURRENTLY " + viewName
+            : "REFRESH MATERIALIZED VIEW " + viewName;
+    if (workMem == null) {
+      jdbcTemplate.execute(refresh);
     } else {
-      jdbcTemplate.execute("REFRESH MATERIALIZED VIEW " + viewName);
+      // on one connection, and taken back on it: the connection returns to the pool afterwards
+      jdbcTemplate.execute(
+          (ConnectionCallback<Void>)
+              connection -> {
+                try (Statement statement = connection.createStatement()) {
+                  statement.execute("SET work_mem = '" + workMem + "'");
+                  try {
+                    statement.execute(refresh);
+                  } finally {
+                    statement.execute("RESET work_mem");
+                  }
+                }
+                return null;
+              });
     }
     log.info("Refreshed {} in {} ms", viewName, System.currentTimeMillis() - start);
   }
